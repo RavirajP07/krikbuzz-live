@@ -330,7 +330,7 @@ export function computeMatchScorecard(
   if (lastActiveBall) {
     const b1 = active.batters.find((b) => b.name === lastActiveBall.batter && !b.out) ?? null;
     const b2 = active.batters.find((b) => b.name === lastActiveBall.nonStriker && !b.out) ?? null;
-    striker = b1 || active.batters.find((b) => !b.out) || null;
+    striker = b1 || active.batters.find((b) => !b.out && b.name !== b2?.name) || null;
     nonStriker =
       b2 || active.batters.find((b) => !b.out && b.name !== striker?.name) || null;
     currentBowler = active.bowlers.find((bw) => bw.name === lastActiveBall.bowler) ?? null;

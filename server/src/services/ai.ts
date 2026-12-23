@@ -98,7 +98,10 @@ export async function generateBallCommentary(
   ball: BallRecord,
   scorecard: MatchScorecard,
 ): Promise<{ commentary: string; aiGenerated: boolean }> {
-  const scoreLine = `${scorecard.runs}/${scorecard.wickets}`;
+  // Always read the innings that this ball actually belongs to (prevents 0/0 on innings-break rollover)
+  const ballInnings =
+    ball.innings === 2 && scorecard.innings2 ? scorecard.innings2 : scorecard.innings1;
+  const scoreLine = `${ballInnings.runs}/${ballInnings.wickets}`;
   const ballFacts = {
     over: ball.isLegal ? `${ball.over - 1}.${ball.ballInOver}` : `${ball.over - 1}.x (extra)`,
     battingTeam: ball.battingTeam,
@@ -111,7 +114,7 @@ export async function generateBallCommentary(
     totalRuns: ball.totalRuns,
     isWicket: ball.isWicket,
     wicketType: ball.wicketType,
-    scoreAfterBall: `${scorecard.runs}/${scorecard.wickets} in ${scorecard.overs} overs`,
+    scoreAfterBall: `${scoreLine} in ${ballInnings.overs} overs`,
   };
 
   const aiText = await callGemini(
@@ -512,7 +515,7 @@ export async function generateInningsSummary(
 
   const fallbackHighlights: [string, string, string] = [
     topBatter
-      ? `${topBatter.name} led the batting with ${topBatter.runs} (${topBatter.balls}) including ${topBatter.fours} fours and ${topBatter.sixes} sixes.`
+      ? `${topBatter.name} led the batting with ${topBatter.runs} (${topBatter.balls}) including ${topBatter.fours} four${topBatter.fours === 1 ? '' : 's'} and ${topBatter.sixes} six${topBatter.sixes === 1 ? '' : 'es'}.`
       : `${inn.battingTeam} posted ${scoreLine} at a run rate of ${inn.runRate}.`,
     topBowler
       ? `${topBowler.name} topped the bowling figures with ${topBowler.wickets}/${topBowler.runs} in ${topBowler.overs} overs (econ ${topBowler.economy}).`
