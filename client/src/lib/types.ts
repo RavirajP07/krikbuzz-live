@@ -8,10 +8,18 @@ export interface PublicUser {
   role: Role;
 }
 
+export interface Player {
+  id: string;
+  name: string;
+  shortName: string;
+  role: 'batter' | 'allrounder' | 'bowler' | 'keeper';
+}
+
 export interface Team {
   code: string;
   name: string;
   color: string;
+  players?: Player[];
 }
 
 export interface MatchInfo {

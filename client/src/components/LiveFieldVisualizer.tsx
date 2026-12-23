@@ -430,6 +430,9 @@ function PitchMapSvg({
     return map;
   }, [recent]);
 
+  const lengthTotal =
+    lengthCounts.Short + lengthCounts.Good + lengthCounts.Full + lengthCounts.Yorker;
+
   const mapY = (py: number) => 28 + (1 - py) * 188; // 0 = near batter (bottom), 1 = bowler end (top)
   const mapX = (px: number) => 110 + px * 52;
 
@@ -458,10 +461,10 @@ function PitchMapSvg({
           <line x1={54} x2={166} y1={144} y2={144} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" />
           <line x1={54} x2={166} y1={190} y2={190} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" />
 
-          <text x={24} y={56} fontSize="7.5" fill="#FDA4AF" fontWeight="700">SHORT</text>
-          <text x={24} y={116} fontSize="7.5" fill="#6EE7B7" fontWeight="700">GOOD</text>
-          <text x={24} y={170} fontSize="7.5" fill="#7DD3FC" fontWeight="700">FULL</text>
-          <text x={24} y={208} fontSize="7.5" fill="#FDE68A" fontWeight="700">YORK</text>
+          <text x={22} y={56} fontSize="7.5" fill="#FDA4AF" fontWeight="700">SHORT</text>
+          <text x={22} y={116} fontSize="7.5" fill="#6EE7B7" fontWeight="700">GOOD</text>
+          <text x={22} y={170} fontSize="7.5" fill="#7DD3FC" fontWeight="700">FULL</text>
+          <text x={22} y={204} fontSize="7" fill="#FDE68A" fontWeight="700">YORK</text>
 
           {/* Stump lines (off / middle / leg) */}
           {[-14, 0, 14].map((dx) => (
@@ -514,7 +517,7 @@ function PitchMapSvg({
             { k: 'Yorker', color: '#FBBF24', n: lengthCounts.Yorker },
           ] as const
         ).map((row) => {
-          const pct = recent.length > 0 ? Math.round((row.n / recent.length) * 100) : 0;
+          const pct = lengthTotal > 0 ? Math.round((row.n / lengthTotal) * 100) : 0;
           return (
             <div key={row.k} className="space-y-1">
               <div className="flex justify-between text-[11px] tabular-nums">

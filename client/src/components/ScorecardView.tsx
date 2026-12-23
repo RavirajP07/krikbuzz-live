@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import type { InningsScorecard, MatchScorecard } from '../lib/types';
+import type { BallItem, InningsScorecard, MatchInfo, MatchScorecard } from '../lib/types';
+import { MatchAnalyticsStrip, WinProbabilityChart } from './MatchInsights';
 
 interface ScorecardViewProps {
+  match: MatchInfo;
   scorecard: MatchScorecard;
+  balls: BallItem[];
 }
 
 function OverManhattanChart({ innings }: { innings: InningsScorecard }) {
@@ -302,10 +305,13 @@ function RunBreakdownBar({ innings }: { innings: InningsScorecard }) {
   );
 }
 
-export function ScorecardView({ scorecard }: ScorecardViewProps) {
+export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
   const [selectedInnings, setSelectedInnings] = useState<1 | 2>(scorecard.currentInnings);
   const activeInn: InningsScorecard =
     selectedInnings === 2 && scorecard.innings2 ? scorecard.innings2 : scorecard.innings1;
+
+  const teamAHasPlayers = Boolean(match.teamA.players?.length);
+  const teamBHasPlayers = Boolean(match.teamB.players?.length);
 
   return (
     <div className="space-y-4">
@@ -328,11 +334,21 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
         </div>
       )}
 
+      {/* Win Probability Timeline */}
+      <WinProbabilityChart match={match} scorecard={scorecard} balls={balls} />
+
       {/* Analytics Charts Grid */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <OverManhattanChart innings={activeInn} />
         <CumulativeWormChart scorecard={scorecard} />
       </div>
+
+      {/* Pressure, Boundary %, Projection Ladder & Match Phases */}
+      <MatchAnalyticsStrip
+        innings={activeInn}
+        balls={balls}
+        oversPerInnings={match.oversPerInnings}
+      />
 
       <RunBreakdownBar innings={activeInn} />
 
@@ -467,6 +483,67 @@ export function ScorecardView({ scorecard }: ScorecardViewProps) {
               </span>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Playing XI Squads */}
+      {(teamAHasPlayers || teamBHasPlayers) && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {[match.teamA, match.teamB].map((team) => {
+            const battedMap = new Map(
+              [...scorecard.innings1.batters, ...(scorecard.innings2?.batters ?? [])].map((b) => [
+                b.name,
+                b,
+              ]),
+            );
+            return (
+              <div key={team.code} className="stadium-card rounded-xl p-4">
+                <div className="mb-2.5 flex items-center gap-2">
+                  <span
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[9px] font-black text-slate-950"
+                    style={{ backgroundColor: team.color }}
+                  >
+                    {team.code.slice(0, 2)}
+                  </span>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                    {team.name} · Playing XI
+                  </h3>
+                </div>
+                <ul className="space-y-1 text-xs">
+                  {(team.players ?? []).map((p, idx) => {
+                    const stat = battedMap.get(p.name);
+                    return (
+                      <li
+                        key={p.id}
+                        className="flex items-center justify-between rounded-lg bg-slate-900/45 px-2.5 py-1.5"
+                      >
+                        <span className="truncate text-slate-200">
+                          <span className="mr-1.5 text-[10px] text-slate-500 tabular-nums">
+                            {idx + 1}.
+                          </span>
+                          {p.name}
+                          <span className="ml-1.5 text-[9px] uppercase text-slate-500">
+                            {p.role === 'keeper' ? 'WK' : p.role === 'allrounder' ? 'AR' : p.role === 'bowler' ? 'BWL' : 'BAT'}
+                          </span>
+                        </span>
+                        {stat ? (
+                          <span
+                            className={`text-[10px] font-semibold tabular-nums ${
+                              stat.out ? 'text-slate-400' : 'text-emerald-300'
+                            }`}
+                          >
+                            {stat.runs}({stat.balls}){!stat.out ? '*' : ''}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-600">—</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

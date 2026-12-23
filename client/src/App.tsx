@@ -21,6 +21,7 @@ import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
 import { InningsSummaryBanner } from './components/InningsSummaryBanner';
 import { LiveFieldVisualizer } from './components/LiveFieldVisualizer';
+import { ActivePartnershipBar } from './components/MatchInsights';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { Scoreboard } from './components/Scoreboard';
 import { ScorecardView } from './components/ScorecardView';
@@ -503,6 +504,9 @@ export default function App() {
                 onToggle={() => setShowPitch((v) => !v)}
               />
 
+              {/* Active Partnership Progress Bar */}
+              <ActivePartnershipBar scorecard={scorecard} balls={balls} />
+
               {/* Admin Controls (only visible to admin role) */}
               {user?.role === 'admin' && token && (
                 <AdminBar
@@ -547,14 +551,16 @@ export default function App() {
                 {mainTab === 'live' ? (
                   <BallFeed balls={balls} loading={loading} />
                 ) : (
-                  <ScorecardView scorecard={scorecard} />
+                  <ScorecardView match={match} scorecard={scorecard} balls={balls} />
                 )}
               </div>
 
               {/* Mobile Active Tab Content */}
               <div className="lg:hidden">
                 {mobileTab === 'live' && <BallFeed balls={balls} loading={loading} />}
-                {mobileTab === 'scorecard' && <ScorecardView scorecard={scorecard} />}
+                {mobileTab === 'scorecard' && (
+                  <ScorecardView match={match} scorecard={scorecard} balls={balls} />
+                )}
                 {mobileTab === 'predict' && (
                   <PredictionsPanel
                     matchId={MATCH_ID}
