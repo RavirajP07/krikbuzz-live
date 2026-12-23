@@ -20,6 +20,7 @@ import { AuthModal } from './components/AuthModal';
 import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
 import { InningsSummaryBanner } from './components/InningsSummaryBanner';
+import { LiveFieldVisualizer } from './components/LiveFieldVisualizer';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { Scoreboard } from './components/Scoreboard';
 import { ScorecardView } from './components/ScorecardView';
@@ -78,6 +79,7 @@ export default function App() {
   } | null>(null);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [showPitch, setShowPitch] = useState(true);
   const soundEnabledRef = useRef(false);
   soundEnabledRef.current = soundEnabled;
 
@@ -490,6 +492,16 @@ export default function App() {
             {/* Left Broadcast Column */}
             <div className="space-y-4 lg:col-span-8">
               <Scoreboard match={match} scorecard={scorecard} eventFlash={eventFlash} />
+
+              {/* Animated Live Pitch & Wagon Wheel Shot Projection */}
+              <LiveFieldVisualizer
+                latestBall={balls.length > 0 ? balls[balls.length - 1] : null}
+                historyBalls={balls}
+                battingTeam={scorecard.battingTeam}
+                bowlingTeam={scorecard.bowlingTeam}
+                visible={showPitch}
+                onToggle={() => setShowPitch((v) => !v)}
+              />
 
               {/* Admin Controls (only visible to admin role) */}
               {user?.role === 'admin' && token && (

@@ -25,6 +25,7 @@ export const config = {
   redisUrl: process.env.REDIS_URL?.trim() || '',
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
+  cricketApiKey: process.env.CRICKET_API_KEY?.trim() || '',
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY?.trim() || '',
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY?.trim() || '',
   vapidSubject: process.env.VAPID_SUBJECT?.trim() || 'mailto:admin@krikbuzz.live',

@@ -9,6 +9,7 @@ import {
   type AuthenticatedRequest,
 } from '../middleware/auth.js';
 import { askTheMatch, moderateChatMessage } from '../services/ai.js';
+import { fetchExternalLiveMatches } from '../services/liveCricketFeed.js';
 import { hashPassword, signToken, toPublicUser, verifyPassword } from '../services/auth.js';
 import type { EventBus } from '../services/bus.js';
 import type { LiveMatchService } from '../services/matchEngine.js';
@@ -90,6 +91,12 @@ export function createApiRouter(deps: {
       instance: process.env.INSTANCE_ID || 'single',
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Optional real-world live matches feed (when CRICKET_API_KEY is configured)
+  router.get('/live-matches', async (_req, res) => {
+    const result = await fetchExternalLiveMatches();
+    res.json(result);
   });
 
   // ---------- Auth (M1) ----------
