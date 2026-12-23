@@ -90,6 +90,13 @@ export default function App() {
     }, 3200);
   }, []);
 
+  // Auto-clear FOUR/SIX/WICKET flash badge after animation completes
+  useEffect(() => {
+    if (!eventFlash) return;
+    const t = window.setTimeout(() => setEventFlash(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [eventFlash]);
+
   // Load initial REST state (with offline cache fallback for PWA Bonus)
   const loadInitialState = useCallback(async () => {
     setLoading(true);

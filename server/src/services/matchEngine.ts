@@ -74,6 +74,20 @@ export class LiveMatchService {
     }
   }
 
+  /** Self-healing startup helper: fills any balls whose async commentary missed completion before restart. */
+  async backfillMissingCommentary(matchId: string): Promise<void> {
+    const state = await this.getScorecard(matchId);
+    if (!state) return;
+    const missing = state.balls.filter((b) => !b.commentary);
+    if (missing.length === 0) return;
+
+    for (const ball of missing) {
+      const upToBall = state.balls.filter((b) => b.seq <= ball.seq);
+      const snap = computeMatchScorecard(state.match, upToBall);
+      this.fireCommentaryJob(ball, snap);
+    }
+  }
+
   async getScorecard(matchId: string): Promise<{ match: MatchRecord; scorecard: MatchScorecard; balls: BallRecord[] } | null> {
     const match = await this.db.getMatch(matchId);
     if (!match) return null;

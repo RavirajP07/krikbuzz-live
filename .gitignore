@@ -30,3 +30,6 @@ Thumbs.db
 .vscode/
 .idea/
 coverage/
+
+# TypeScript incremental cache
+*.tsbuildinfo

@@ -97,6 +97,7 @@ async function bootstrap() {
         await matchService.tick('demo');
       }
     }
+    matchService.backfillMissingCommentary('demo').catch(() => {});
     matchService.startAutoSimulator('demo');
   }
 

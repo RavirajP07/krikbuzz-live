@@ -159,13 +159,13 @@ export function AskPanel({ matchId, token }: AskPanelProps) {
       </div>
 
       {/* Suggestion Chips */}
-      <div className="flex gap-1.5 overflow-x-auto border-b border-slate-800/60 px-3 py-2">
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-800/60 px-3 py-2.5">
         {SUGGESTIONS.map((s) => (
           <button
             key={s}
             type="button"
             onClick={() => submitQuestion(s)}
-            className="shrink-0 rounded-full border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-emerald-400/60 hover:text-emerald-300 transition-colors"
+            className="rounded-full border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 text-[10.5px] text-slate-300 hover:border-emerald-400/60 hover:text-emerald-300 transition-colors"
           >
             {s}
           </button>

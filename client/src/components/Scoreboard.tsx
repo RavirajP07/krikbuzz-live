@@ -39,24 +39,6 @@ export function Scoreboard({ match, scorecard, eventFlash }: ScoreboardProps) {
       />
       <div className="pointer-events-none absolute -bottom-24 -left-24 h-56 w-56 rounded-full bg-emerald-500 opacity-10 blur-3xl" />
 
-      {/* Event Flash Banner (FOUR / SIX / WICKET) */}
-      {eventFlash && (
-        <div
-          key={`${eventFlash.label}-${scorecard.lastSeq}`}
-          role="status"
-          aria-live="assertive"
-          className={`animate-event-banner pointer-events-none absolute top-3 right-3 z-20 rounded-xl px-3.5 py-1.5 text-xs sm:text-sm font-extrabold tracking-wider uppercase shadow-lg ${
-            eventFlash.tone === 'wicket'
-              ? 'bg-rose-500 text-white shadow-rose-500/40'
-              : eventFlash.tone === 'six'
-                ? 'bg-amber-400 text-slate-950 shadow-amber-400/40'
-                : 'bg-sky-400 text-slate-950 shadow-sky-400/40'
-          }`}
-        >
-          {eventFlash.label}
-        </div>
-      )}
-
       {/* Match Header */}
       <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
         <div>
@@ -65,26 +47,44 @@ export function Scoreboard({ match, scorecard, eventFlash }: ScoreboardProps) {
           </p>
           <p className="text-xs text-slate-400">{match.venue}</p>
         </div>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-            scorecard.status === 'completed'
-              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-              : scorecard.status === 'innings_break'
-                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-          }`}
-        >
+        <div className="flex items-center gap-2">
+          {eventFlash && (
+            <span
+              key={`${eventFlash.label}-${scorecard.lastSeq}`}
+              role="status"
+              aria-live="assertive"
+              className={`animate-event-banner inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider uppercase shadow-md ${
+                eventFlash.tone === 'wicket'
+                  ? 'bg-rose-500 text-white shadow-rose-500/40'
+                  : eventFlash.tone === 'six'
+                    ? 'bg-amber-400 text-slate-950 shadow-amber-400/40'
+                    : 'bg-sky-400 text-slate-950 shadow-sky-400/40'
+              }`}
+            >
+              {eventFlash.label}
+            </span>
+          )}
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              scorecard.status === 'live' ? 'bg-emerald-400 animate-pulse' : 'bg-current'
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+              scorecard.status === 'completed'
+                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                : scorecard.status === 'innings_break'
+                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
             }`}
-          />
-          {scorecard.status === 'completed'
-            ? 'Result'
-            : scorecard.status === 'innings_break'
-              ? 'Innings Break'
-              : `Innings ${scorecard.currentInnings}`}
-        </span>
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                scorecard.status === 'live' ? 'bg-emerald-400 animate-pulse' : 'bg-current'
+              }`}
+            />
+            {scorecard.status === 'completed'
+              ? 'Result'
+              : scorecard.status === 'innings_break'
+                ? 'Innings Break'
+                : `Innings ${scorecard.currentInnings}`}
+          </span>
+        </div>
       </div>
 
       {/* Main Scoreline */}
