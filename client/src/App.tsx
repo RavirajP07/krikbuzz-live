@@ -9,6 +9,8 @@ import {
   Trophy,
   User,
   Users,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,6 +32,7 @@ import {
   saveOfflineSnapshot,
 } from './lib/api';
 import { subscribeToWicketAlerts } from './lib/push';
+import { playEventSound } from './lib/sound';
 import type {
   BallItem,
   ChatMessage,
@@ -74,6 +77,9 @@ export default function App() {
     tone: 'wicket' | 'six' | 'four';
   } | null>(null);
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const soundEnabledRef = useRef(false);
+  soundEnabledRef.current = soundEnabled;
 
   const [mainTab, setMainTab] = useState<MainTab>('live');
   const [sideTab, setSideTab] = useState<SideTab>('predict');
@@ -212,9 +218,16 @@ export default function App() {
               return [...prev, ball].slice(-120);
             });
             if (!ball.replayed) {
-              if (ball.isWicket) setEventFlash({ label: 'WICKET!', tone: 'wicket' });
-              else if (ball.label === '6') setEventFlash({ label: 'MAXIMUM SIX!', tone: 'six' });
-              else if (ball.label === '4') setEventFlash({ label: 'FOUR!', tone: 'four' });
+              if (ball.isWicket) {
+                setEventFlash({ label: 'WICKET!', tone: 'wicket' });
+                if (soundEnabledRef.current) playEventSound('wicket');
+              } else if (ball.label === '6') {
+                setEventFlash({ label: 'MAXIMUM SIX!', tone: 'six' });
+                if (soundEnabledRef.current) playEventSound('six');
+              } else if (ball.label === '4') {
+                setEventFlash({ label: 'FOUR!', tone: 'four' });
+                if (soundEnabledRef.current) playEventSound('four');
+              }
             }
           } else if (type === 'commentary') {
             const seq = Number(msg.seq);
@@ -361,6 +374,27 @@ export default function App() {
               <Users className="h-3.5 w-3.5 text-emerald-400" />
               {viewers}
             </span>
+
+            {/* Broadcast Sound FX Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setSoundEnabled((v) => {
+                  const next = !v;
+                  showToast(next ? 'Broadcast sound effects ON' : 'Sound effects muted');
+                  return next;
+                });
+              }}
+              aria-label="Toggle broadcast sound effects"
+              title={soundEnabled ? 'Mute sound effects' : 'Enable 4/6/Wicket sound effects'}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                soundEnabled
+                  ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-white'
+              }`}
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
 
             {/* Wicket Push Alerts (Bonus) */}
             <button

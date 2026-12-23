@@ -1,5 +1,11 @@
 # Krikbuzz Live
 
+![CI](https://github.com/RavirajP07/krikbuzz-live/actions/workflows/ci.yml/badge.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![WebSockets](https://img.shields.io/badge/WebSockets-7.2ms_@50_clients-10B981)
+![License](https://img.shields.io/badge/India_AI_Open-Full_Stack_Build-F59E0B)
+
 > Real-time, mobile-first AI cricket match centre built for the **India AI Open** (Full Stack Developer · Build).
 
 Sub-second WebSocket score fan-out (**~7 ms** max across 50 concurrent clients locally), race-free reconnect replay by sequence number, over-by-over predictions with live leaderboard, AI-moderated fan chat, non-blocking Gemini commentary, zero-hallucination **"Ask the match"** Q&A, AI innings summaries, offline PWA scorecard, Web Push wicket alerts, and Voice Ask.

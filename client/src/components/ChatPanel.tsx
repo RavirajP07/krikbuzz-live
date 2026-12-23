@@ -12,6 +12,8 @@ interface ChatPanelProps {
   onSent?: (msg: ChatMessage) => void;
 }
 
+const QUICK_REACTIONS = ['🔥 What a shot!', 'SIX! 🚀', 'WICKET!! 💥', '👏 Well bowled!', 'IND! 🇮🇳'];
+
 export function ChatPanel({
   matchId,
   messages,
@@ -29,13 +31,12 @@ export function ChatPanel({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
+  const sendMessageText = async (raw: string) => {
     if (!token || !user) {
       onRequireAuth();
       return;
     }
-    const clean = text.trim();
+    const clean = raw.trim();
     if (!clean) return;
 
     setSending(true);
@@ -61,8 +62,13 @@ export function ChatPanel({
     }
   };
 
+  const handleSend = (e: FormEvent) => {
+    e.preventDefault();
+    sendMessageText(text);
+  };
+
   return (
-    <div className="flex h-[460px] lg:h-[520px] flex-col rounded-xl border border-slate-800/80 bg-[#0D1522] overflow-hidden">
+    <div className="stadium-card flex h-[470px] lg:h-[540px] flex-col rounded-xl overflow-hidden">
       <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
           Live Fan Chat
@@ -124,10 +130,25 @@ export function ChatPanel({
         </div>
       )}
 
+      {/* Quick Stadium Reactions */}
+      <div className="flex flex-wrap gap-1.5 border-t border-slate-800/60 bg-slate-950/30 px-2.5 pt-2 pb-1">
+        {QUICK_REACTIONS.map((r) => (
+          <button
+            key={r}
+            type="button"
+            disabled={sending}
+            onClick={() => sendMessageText(r)}
+            className="rounded-full border border-slate-700/70 bg-slate-900/70 px-2 py-0.5 text-[10.5px] text-slate-300 hover:border-emerald-400/50 hover:text-emerald-200 transition disabled:opacity-50"
+          >
+            {r}
+          </button>
+        ))}
+      </div>
+
       {/* Composer */}
       <form
         onSubmit={handleSend}
-        className="flex items-center gap-2 border-t border-slate-800/80 bg-slate-950/40 p-2.5"
+        className="flex items-center gap-2 bg-slate-950/40 p-2.5"
       >
         <input
           type="text"

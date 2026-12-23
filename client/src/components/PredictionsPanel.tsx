@@ -83,7 +83,7 @@ export function PredictionsPanel({
   return (
     <div className="space-y-4">
       {/* Prediction Card */}
-      <div className="rounded-xl border border-slate-800/80 bg-[#0D1522] p-4">
+      <div className="stadium-card rounded-xl p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-white">Predict Next Over Runs</h3>
@@ -192,7 +192,7 @@ export function PredictionsPanel({
       )}
 
       {/* Live Leaderboard */}
-      <div className="rounded-xl border border-slate-800/80 bg-[#0D1522] overflow-hidden">
+      <div className="stadium-card rounded-xl overflow-hidden">
         <div className="flex items-center gap-2 border-b border-slate-800/80 px-4 py-2.5">
           <Trophy className="h-4 w-4 text-amber-400" />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">

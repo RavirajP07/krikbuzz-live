@@ -7,13 +7,17 @@
 
 @layer base {
   html, body {
-    background-color: #080d14;
+    background-color: #060a10;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.12), transparent 60%),
+      radial-gradient(ellipse 50% 35% at 95% 15%, rgba(56, 189, 248, 0.07), transparent 55%),
+      radial-gradient(ellipse 40% 30% at 5% 80%, rgba(245, 158, 11, 0.05), transparent 55%);
+    background-attachment: fixed;
     color: #f1f5f9;
     font-family: var(--font-sans);
     overflow-x: hidden;
   }
 
-  /* Custom subtle dark scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -26,7 +30,7 @@
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(148, 163, 184, 0.38);
+    background: rgba(148, 163, 184, 0.4);
   }
 }
 
@@ -34,23 +38,70 @@
   font-variant-numeric: tabular-nums;
 }
 
+.stadium-card {
+  background: linear-gradient(165deg, rgba(16, 24, 38, 0.92) 0%, rgba(10, 15, 25, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 12px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+.stadium-hero {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.16), transparent 42%),
+    radial-gradient(circle at 88% 100%, rgba(16, 185, 129, 0.14), transparent 45%),
+    linear-gradient(160deg, #101928 0%, #0b111c 58%, #090e17 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 24px 48px -20px rgba(0, 0, 0, 0.72);
+}
+
+.pitch-grid {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
 @keyframes ballPop {
-  0% { transform: scale(0.75) translateY(-4px); opacity: 0; }
-  65% { transform: scale(1.06) translateY(0); opacity: 1; }
+  0% { transform: scale(0.84) translateY(-5px); opacity: 0; }
+  65% { transform: scale(1.04) translateY(0); opacity: 1; }
   100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
 .animate-ball-pop {
-  animation: ballPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: ballPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes eventBanner {
-  0% { opacity: 0; transform: translateY(-10px) scale(0.95); }
-  12% { opacity: 1; transform: translateY(0) scale(1); }
-  85% { opacity: 1; transform: translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  0% { opacity: 0; transform: scale(0.88); }
+  14% { opacity: 1; transform: scale(1.04); }
+  22% { opacity: 1; transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.95); }
 }
 
 .animate-event-banner {
-  animation: eventBanner 2.6s ease-in-out forwards;
+  animation: eventBanner 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes scorePulse {
+  0% { color: #34d399; transform: scale(1.02); }
+  100% { color: #ffffff; transform: scale(1); }
+}
+
+.animate-score-pulse {
+  animation: scorePulse 0.45s ease-out;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.6) 25%, rgba(30, 41, 59, 0.75) 50%, rgba(15, 23, 42, 0.6) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s infinite linear;
 }

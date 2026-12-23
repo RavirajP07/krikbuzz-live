@@ -132,7 +132,7 @@ export function AskPanel({ matchId, token }: AskPanelProps) {
   };
 
   return (
-    <div className="flex h-[460px] lg:h-[520px] flex-col rounded-xl border border-slate-800/80 bg-[#0D1522] overflow-hidden">
+    <div className="stadium-card flex h-[470px] lg:h-[540px] flex-col rounded-xl overflow-hidden">
       <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-4 w-4 text-emerald-400" />

@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Install client dependencies
+        run: npm --prefix client ci
+
+      - name: Build server (TypeScript)
+        run: npm --prefix server run build
+
+      - name: Build client (TypeScript + Vite PWA)
+        run: npm --prefix client run build
+
+      - name: Run backend unit tests
+        run: npm --prefix server test
+
+      - name: Run end-to-end contract & 50-client WS test
+        env:
+          PORT: '3099'
+          SQLITE_PATH: ':memory:'
+          SIMULATOR_INTERVAL_MS: '60000'
+        run: |
+          node server/dist/index.js &
+          SERVER_PID=$!
+          sleep 2
+          node scripts/contract-test.mjs http://127.0.0.1:3099
+          kill $SERVER_PID || true
