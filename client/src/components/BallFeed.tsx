@@ -1,0 +1,139 @@
+import { Sparkles, Radio } from 'lucide-react';
+import type { BallItem } from '../lib/types';
+
+interface BallFeedProps {
+  balls: BallItem[];
+  loading: boolean;
+}
+
+function outcomeBadgeClass(ball: BallItem): string {
+  if (ball.isWicket) return 'bg-rose-500 text-white shadow-sm shadow-rose-500/30';
+  if (ball.label === '6') return 'bg-amber-500 text-slate-950 font-bold';
+  if (ball.label === '4') return 'bg-sky-500 text-slate-950 font-bold';
+  if (ball.extraType === 'wide' || ball.extraType === 'noball')
+    return 'bg-purple-500/25 text-purple-200 border border-purple-500/40';
+  if (ball.totalRuns === 0) return 'bg-slate-800 text-slate-400 border border-slate-700/70';
+  return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35';
+}
+
+export function BallFeed({ balls, loading }: BallFeedProps) {
+  const ordered = [...balls].sort((a, b) => b.seq - a.seq);
+
+  if (loading && ordered.length === 0) {
+    return (
+      <div className="space-y-3" aria-label="Loading ball-by-ball commentary">
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-20 animate-pulse rounded-xl border border-slate-800/80 bg-slate-900/50"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (ordered.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 px-6 py-12 text-center">
+        <Radio className="h-8 w-8 text-emerald-400/70" />
+        <p className="mt-3 text-sm font-medium text-slate-200">Waiting for first delivery...</p>
+        <p className="mt-1 text-xs text-slate-500">
+          Balls stream live over WebSocket every ~2.5 seconds.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5" role="feed" aria-label="Live ball-by-ball commentary">
+      {ordered.map((ball, idx) => {
+        const ovLabel = ball.isLegal
+          ? `${ball.over - 1}.${ball.ballInOver}`
+          : `${ball.over - 1}.x`;
+        const prevBall = ordered[idx - 1];
+        const showOverDivider =
+          !prevBall || prevBall.over !== ball.over || prevBall.innings !== ball.innings;
+
+        return (
+          <div key={ball.seq}>
+            {showOverDivider && (
+              <div className="mb-2 mt-3 first:mt-0 flex items-center gap-2">
+                <span className="h-px flex-1 bg-slate-800/80" />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  Innings {ball.innings} · Over {ball.over} ({ball.battingTeam})
+                </span>
+                <span className="h-px flex-1 bg-slate-800/80" />
+              </div>
+            )}
+
+            <article
+              className={`animate-ball-pop rounded-xl border p-3.5 transition-colors ${
+                ball.isWicket
+                  ? 'border-rose-500/35 bg-rose-950/20'
+                  : ball.label === '6'
+                    ? 'border-amber-500/30 bg-amber-950/15'
+                    : ball.label === '4'
+                      ? 'border-sky-500/30 bg-sky-950/15'
+                      : 'border-slate-800/80 bg-[#0D1522]'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex shrink-0 flex-col items-center gap-1 pt-0.5">
+                  <span
+                    className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-xs font-semibold tabular-nums ${outcomeBadgeClass(ball)}`}
+                  >
+                    {ball.label}
+                  </span>
+                  <span className="text-[10px] font-medium text-slate-500 tabular-nums">
+                    {ovLabel}
+                  </span>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-200">
+                      {ball.bowler}{' '}
+                      <span className="font-normal text-slate-500">to</span> {ball.batter}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      {ball.replayed && (
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-slate-400">
+                          Synced
+                        </span>
+                      )}
+                      {ball.commentary && (
+                        <span
+                          className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                            ball.aiGenerated
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                          title={ball.aiGenerated ? 'Generated by Gemini AI' : 'Grounded live feed commentary'}
+                        >
+                          <Sparkles className="h-2.5 w-2.5" />
+                          {ball.aiGenerated ? 'AI' : 'Live'}
+                        </span>
+                      )}
+                      <span className="text-[10px] text-slate-600 tabular-nums">#{ball.seq}</span>
+                    </div>
+                  </div>
+
+                  {ball.commentary ? (
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-slate-300">
+                      {ball.commentary}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs italic text-slate-500">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/70 animate-pulse" />
+                      Generating commentary...
+                    </p>
+                  )}
+                </div>
+              </div>
+            </article>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

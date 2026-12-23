@@ -1,0 +1,78 @@
+# G1 Multi-Instance Scale-Out Architecture
+# Runs Postgres + Redis Pub/Sub + 2 Krikbuzz Live API/WS instances behind Nginx load balancer.
+# Only api-1 runs the ball simulator; BOTH api-1 and api-2 fan out every ball via Redis Pub/Sub!
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: krikbuzz
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: krikbuzz_dev_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krikbuzz -d krikbuzz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api-1:
+    build: .
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      INSTANCE_ID: api-1
+      DATABASE_URL: postgres://krikbuzz:krikbuzz_dev_password@postgres:5432/krikbuzz
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production-secret}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      SIMULATOR_ENABLED: "true"
+      SIMULATOR_INTERVAL_MS: "2500"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api-2:
+    build: .
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      INSTANCE_ID: api-2
+      DATABASE_URL: postgres://krikbuzz:krikbuzz_dev_password@postgres:5432/krikbuzz
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production-secret}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      # Simulator runs only on api-1 so balls aren't duplicated; Redis fans out to api-2 clients!
+      SIMULATOR_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api-1
+      - api-2
+
+volumes:
+  pgdata:
