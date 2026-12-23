@@ -1,5 +1,5 @@
-import { Eye, EyeOff, MapPin } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Crosshair, Eye, EyeOff, Radar } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { BallItem } from '../lib/types';
 
 interface LiveFieldVisualizerProps {
@@ -11,232 +11,587 @@ interface LiveFieldVisualizerProps {
   onToggle: () => void;
 }
 
-interface ShotVector {
+type TrackerMode = 'wheel' | 'pitch';
+
+interface ShotMeta {
   zone: string;
-  angleDeg: number; // 0 = straight down (bowler's end), clockwise
-  dist: number; // fraction of boundary radius (0..1.08)
+  side: 'off' | 'leg' | 'straight';
+  angleDeg: number; // 0 = straight down-ground (top), clockwise
+  dist: number; // 0..1.04 of oval radius
   color: string;
   label: string;
+  lengthLabel: 'Yorker' | 'Full' | 'Good' | 'Short' | 'Wide';
+  pitchY: number; // 0..1 along length from stumps (0 = batter crease)
+  pitchX: number; // -1..1 across stumps (0 = middle stump)
   isWicket: boolean;
-  isWide: boolean;
 }
 
-const SHOT_ZONES_BY_RUNS: Record<string, Array<{ zone: string; angle: number }>> = {
+const ZONES: Record<string, Array<{ zone: string; angle: number; side: 'off' | 'leg' | 'straight' }>> = {
   '6': [
-    { zone: 'Long-On', angle: 28 },
-    { zone: 'Long-Off', angle: 332 },
-    { zone: 'Cow Corner', angle: 58 },
-    { zone: 'Deep Mid-Wicket', angle: 76 },
-    { zone: 'Deep Extra Cover', angle: 300 },
-    { zone: 'Straight', angle: 4 },
+    { zone: 'Long-On', angle: 26, side: 'leg' },
+    { zone: 'Long-Off', angle: 334, side: 'off' },
+    { zone: 'Cow Corner', angle: 56, side: 'leg' },
+    { zone: 'Deep Mid-Wkt', angle: 82, side: 'leg' },
+    { zone: 'Extra Cover', angle: 298, side: 'off' },
+    { zone: 'Straight', angle: 2, side: 'straight' },
   ],
   '4': [
-    { zone: 'Cover Drive', angle: 292 },
-    { zone: 'Square Cut', angle: 252 },
-    { zone: 'Pull Shot', angle: 92 },
-    { zone: 'On Drive', angle: 24 },
-    { zone: 'Fine Leg', angle: 146 },
-    { zone: 'Third Man', angle: 214 },
+    { zone: 'Cover Drive', angle: 290, side: 'off' },
+    { zone: 'Square Cut', angle: 254, side: 'off' },
+    { zone: 'Pull Shot', angle: 96, side: 'leg' },
+    { zone: 'On Drive', angle: 24, side: 'leg' },
+    { zone: 'Fine Leg', angle: 148, side: 'leg' },
+    { zone: 'Third Man', angle: 216, side: 'off' },
   ],
   '1': [
-    { zone: 'Mid-On', angle: 34 },
-    { zone: 'Mid-Off', angle: 326 },
-    { zone: 'Mid-Wicket', angle: 78 },
-    { zone: 'Cover', angle: 286 },
-    { zone: 'Point', angle: 258 },
+    { zone: 'Mid-On', angle: 32, side: 'leg' },
+    { zone: 'Mid-Off', angle: 328, side: 'off' },
+    { zone: 'Mid-Wicket', angle: 78, side: 'leg' },
+    { zone: 'Cover', angle: 288, side: 'off' },
+    { zone: 'Point', angle: 260, side: 'off' },
   ],
   '2': [
-    { zone: 'Deep Square', angle: 98 },
-    { zone: 'Deep Cover', angle: 296 },
-    { zone: 'Long-On', angle: 30 },
-    { zone: 'Fine Leg', angle: 138 },
+    { zone: 'Deep Sq Leg', angle: 100, side: 'leg' },
+    { zone: 'Deep Cover', angle: 296, side: 'off' },
+    { zone: 'Long-On', angle: 30, side: 'leg' },
+    { zone: 'Fine Leg', angle: 140, side: 'leg' },
   ],
   '3': [
-    { zone: 'Deep Extra Cover', angle: 306 },
-    { zone: 'Deep Mid-Wicket', angle: 72 },
+    { zone: 'Deep Cover', angle: 304, side: 'off' },
+    { zone: 'Deep Mid-Wkt', angle: 70, side: 'leg' },
   ],
   '0': [
-    { zone: 'Forward Defence', angle: 342 },
-    { zone: 'Back Foot Block', angle: 18 },
-    { zone: 'Pushed to Cover', angle: 294 },
-    { zone: 'Played to Mid-On', angle: 36 },
+    { zone: 'Cover Defence', angle: 308, side: 'off' },
+    { zone: 'Back Foot Block', angle: 14, side: 'straight' },
+    { zone: 'Mid-Off Block', angle: 336, side: 'off' },
+    { zone: 'Mid-On Push', angle: 28, side: 'leg' },
   ],
 };
 
-// Deterministic shot vector from seq so every client renders the exact same shot projection
-function computeShotVector(ball: BallItem): ShotVector {
+function hashSeed(n: number): number {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function getShotMeta(ball: BallItem): ShotMeta {
+  const r = hashSeed(ball.seq);
+  const r2 = hashSeed(ball.seq + 101);
+
   if (ball.isWicket) {
     return {
       zone: ball.wicketType || 'Wicket',
+      side: 'straight',
       angleDeg: 0,
-      dist: 0.08,
+      dist: 0.14,
       color: '#F43F5E',
       label: 'W',
+      lengthLabel: r > 0.55 ? 'Good' : 'Full',
+      pitchY: 0.22 + r * 0.22,
+      pitchX: (r2 - 0.5) * 0.32,
       isWicket: true,
-      isWide: false,
     };
   }
   if (ball.extraType === 'wide') {
-    const side = ball.seq % 2 === 0 ? 235 : 125;
+    const offSide = ball.seq % 2 === 0;
     return {
       zone: 'Wide',
-      angleDeg: side,
-      dist: 0.28,
+      side: offSide ? 'off' : 'leg',
+      angleDeg: offSide ? 226 : 134,
+      dist: 0.24,
       color: '#C084FC',
       label: ball.label,
+      lengthLabel: 'Wide',
+      pitchY: 0.34 + r * 0.25,
+      pitchX: offSide ? -0.82 : 0.82,
       isWicket: false,
-      isWide: true,
-    };
-  }
-  if (ball.extraType === 'noball') {
-    return {
-      zone: ball.runsOffBat > 0 ? 'Free Hit!' : 'No-Ball',
-      angleDeg: (ball.seq * 67) % 360,
-      dist: ball.runsOffBat === 6 ? 1.08 : ball.runsOffBat === 4 ? 0.96 : 0.45,
-      color: '#C084FC',
-      label: ball.label,
-      isWicket: false,
-      isWide: false,
     };
   }
   if (ball.runsOffBat === 6) {
-    const choices = SHOT_ZONES_BY_RUNS['6'];
-    const pick = choices[ball.seq % choices.length];
+    const pick = ZONES['6'][ball.seq % ZONES['6'].length];
     return {
       zone: pick.zone,
+      side: pick.side,
       angleDeg: pick.angle,
-      dist: 1.09,
+      dist: 1.03,
       color: '#FBBF24',
       label: '6',
+      lengthLabel: r > 0.5 ? 'Full' : 'Short',
+      pitchY: r > 0.5 ? 0.16 + r2 * 0.14 : 0.58 + r2 * 0.2,
+      pitchX: (r2 - 0.5) * 0.55,
       isWicket: false,
-      isWide: false,
     };
   }
   if (ball.runsOffBat === 4) {
-    const choices = SHOT_ZONES_BY_RUNS['4'];
-    const pick = choices[ball.seq % choices.length];
+    const pick = ZONES['4'][ball.seq % ZONES['4'].length];
     return {
       zone: pick.zone,
+      side: pick.side,
       angleDeg: pick.angle,
-      dist: 0.96,
+      dist: 0.94,
       color: '#38BDF8',
       label: '4',
+      lengthLabel: r > 0.45 ? 'Full' : 'Short',
+      pitchY: r > 0.45 ? 0.18 + r2 * 0.18 : 0.55 + r2 * 0.18,
+      pitchX: (r2 - 0.5) * 0.65,
       isWicket: false,
-      isWide: false,
     };
   }
+
   const key = String(Math.min(3, Math.max(0, ball.totalRuns)));
-  const choices = SHOT_ZONES_BY_RUNS[key] || SHOT_ZONES_BY_RUNS['0'];
-  const pick = choices[ball.seq % choices.length];
+  const pool = ZONES[key] || ZONES['0'];
+  const pick = pool[ball.seq % pool.length];
+  const lengthLabel: ShotMeta['lengthLabel'] =
+    r < 0.18 ? 'Yorker' : r < 0.45 ? 'Full' : r < 0.8 ? 'Good' : 'Short';
+
   return {
     zone: pick.zone,
+    side: pick.side,
     angleDeg: pick.angle,
-    dist: ball.totalRuns === 0 ? 0.16 : ball.totalRuns === 1 ? 0.42 : ball.totalRuns === 2 ? 0.66 : 0.78,
-    color: ball.totalRuns === 0 ? '#94A3B8' : '#34D399',
+    dist:
+      ball.totalRuns === 0 ? 0.22 : ball.totalRuns === 1 ? 0.48 : ball.totalRuns === 2 ? 0.72 : 0.82,
+    color:
+      ball.extraType !== 'none'
+        ? '#C084FC'
+        : ball.totalRuns === 0
+          ? '#64748B'
+          : '#34D399',
     label: ball.label,
+    lengthLabel,
+    pitchY: 0.1 + r * 0.72,
+    pitchX: (r2 - 0.5) * 0.7,
     isWicket: false,
-    isWide: false,
   };
 }
 
-// SVG Coordinate helpers: field center (260, 130), elliptical stadium rx=215, ry=106
-const CX = 260;
-const CY = 130;
-const RX = 205;
-const RY = 104;
-// Striker stands at bottom end of pitch, bowler runs in from top end
-const BAT_X = CX;
-const BAT_Y = CY + 24;
-const BOWL_X = CX;
-const BOWL_Y = CY - 26;
+// ---------- Overhead Hawk-Eye Wagon Wheel ----------
+function WagonWheelSvg({
+  latestBall,
+  inningsBalls,
+  battingTeam,
+}: {
+  latestBall: BallItem | null;
+  inningsBalls: BallItem[];
+  battingTeam: string;
+}) {
+  const CX = 150;
+  const CY = 150;
+  const R = 114;
 
-function polarToField(angleDeg: number, dist: number): { x: number; y: number } {
-  // angle 0 = straight down-ground toward bowler (negative Y in SVG)
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return {
-    x: CX + Math.cos(rad) * RX * dist,
-    y: CY + Math.sin(rad) * RY * dist,
+  const pt = (angleDeg: number, dist: number) => {
+    const rad = ((angleDeg - 90) * Math.PI) / 180;
+    return { x: CX + Math.cos(rad) * R * dist, y: CY + Math.sin(rad) * R * dist };
   };
+
+  const history = useMemo(
+    () =>
+      inningsBalls
+        .filter((b) => b.totalRuns > 0 || b.isWicket)
+        .slice(-28)
+        .map((b) => ({ seq: b.seq, meta: getShotMeta(b), runs: b.totalRuns })),
+    [inningsBalls],
+  );
+
+  const latestMeta = latestBall ? getShotMeta(latestBall) : null;
+  const origin = { x: CX, y: CY + 12 };
+  const target = latestMeta ? pt(latestMeta.angleDeg, latestMeta.dist) : origin;
+  const ctrl = {
+    x: (origin.x + target.x) / 2,
+    y: (origin.y + target.y) / 2 - (latestMeta?.label === '6' ? 28 : 8),
+  };
+  const arcD = `M ${origin.x} ${origin.y} Q ${ctrl.x} ${ctrl.y} ${target.x} ${target.y}`;
+
+  // Off-side vs Leg-side run totals
+  const offRuns = history.filter((h) => h.meta.side === 'off').reduce((s, h) => s + h.runs, 0);
+  const legRuns = history.filter((h) => h.meta.side === 'leg').reduce((s, h) => s + h.runs, 0);
+  const sideTotal = Math.max(1, offRuns + legRuns);
+  const offPct = Math.round((offRuns / sideTotal) * 100);
+  const legPct = 100 - offPct;
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 p-3">
+      {/* Crisp Broadcast Radar Oval */}
+      <div className="sm:col-span-7 flex justify-center">
+        <svg
+          viewBox="0 0 300 300"
+          className="h-[245px] w-[245px] sm:h-[260px] sm:w-[260px] select-none"
+          role="img"
+          aria-label="Hawk-Eye wagon wheel shot map"
+        >
+          <defs>
+            <radialGradient id="hwTurf" cx="50%" cy="50%" r="54%">
+              <stop offset="0%" stopColor="#0F3A2A" />
+              <stop offset="68%" stopColor="#09241B" />
+              <stop offset="100%" stopColor="#05130E" />
+            </radialGradient>
+            <filter id="hwGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="2.6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* Outer subtle compass ring */}
+          <circle cx={CX} cy={CY} r={R + 14} fill="none" stroke="rgba(148,163,184,0.12)" strokeWidth="1" />
+          {/* Main boundary oval */}
+          <circle cx={CX} cy={CY} r={R} fill="url(#hwTurf)" stroke="rgba(255,255,255,0.38)" strokeWidth="1.5" />
+          {/* Distance rings (50m & 30-yard circle) */}
+          <circle cx={CX} cy={CY} r={R * 0.72} fill="none" stroke="rgba(148,163,184,0.11)" strokeWidth="1" />
+          <circle cx={CX} cy={CY} r={R * 0.45} fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="1" strokeDasharray="4 4" />
+          {/* Axis crosshairs */}
+          <line x1={CX} y1={CY - R} x2={CX} y2={CY + R} stroke="rgba(148,163,184,0.08)" strokeWidth="1" />
+          <line x1={CX - R} y1={CY} x2={CX + R} y2={CY} stroke="rgba(148,163,184,0.08)" strokeWidth="1" />
+
+          {/* Minimal 22-yard pitch strip */}
+          <rect x={CX - 5} y={CY - 16} width={10} height={32} rx={2} fill="#C8A97E" fillOpacity="0.82" />
+
+          {/* Compass Zone Labels */}
+          <text x={CX} y={CY - R - 20} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#64748B" letterSpacing="1">
+            STRAIGHT
+          </text>
+          <text x={CX - R - 18} y={CY + 3} textAnchor="end" fontSize="8" fontWeight="700" fill="#64748B">
+            OFF
+          </text>
+          <text x={CX + R + 18} y={CY + 3} textAnchor="start" fontSize="8" fontWeight="700" fill="#64748B">
+            LEG
+          </text>
+          <text x={CX} y={CY + R + 25} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#64748B" letterSpacing="1">
+            FINE / BEHIND
+          </text>
+
+          {/* Historical Wagon Wheel Lines (soft opacity layered by recency) */}
+          {history.map((h, i) => {
+            if (latestBall && h.seq === latestBall.seq) return null;
+            const p = pt(h.meta.angleDeg, h.meta.dist);
+            const ageOpacity = 0.14 + (i / Math.max(1, history.length)) * 0.28;
+            return (
+              <g key={h.seq} opacity={ageOpacity}>
+                <line
+                  x1={origin.x}
+                  y1={origin.y}
+                  x2={p.x}
+                  y2={p.y}
+                  stroke={h.meta.color}
+                  strokeWidth={h.meta.label === '6' || h.meta.label === '4' ? 1.5 : 0.9}
+                  strokeLinecap="round"
+                />
+                <circle cx={p.x} cy={p.y} r={h.meta.label === '6' ? 2.4 : 1.7} fill={h.meta.color} />
+              </g>
+            );
+          })}
+
+          {/* Animated Latest Shot Path (keyed by seq for buttery-smooth replay!) */}
+          {latestBall && latestMeta && (
+            <g key={`latest-${latestBall.seq}`}>
+              {!latestMeta.isWicket && (
+                <path
+                  d={arcD}
+                  pathLength={1}
+                  fill="none"
+                  stroke={latestMeta.color}
+                  strokeWidth={latestMeta.label === '6' ? 3.2 : latestMeta.label === '4' ? 2.6 : 2}
+                  strokeLinecap="round"
+                  filter="url(#hwGlow)"
+                  className="animate-draw-shot"
+                />
+              )}
+
+              {/* Landing Shockwave Ripple */}
+              <circle
+                cx={latestMeta.isWicket ? origin.x : target.x}
+                cy={latestMeta.isWicket ? origin.y : target.y}
+                r={latestMeta.label === '6' ? 11 : 8}
+                fill="none"
+                stroke={latestMeta.color}
+                strokeWidth="1.8"
+                className="animate-ripple"
+              />
+
+              {/* Crisp Impact Marker */}
+              <circle
+                cx={latestMeta.isWicket ? origin.x : target.x}
+                cy={latestMeta.isWicket ? origin.y : target.y}
+                r={latestMeta.label === '6' ? 5.2 : 4.2}
+                fill="#FFFFFF"
+                stroke={latestMeta.color}
+                strokeWidth="2.2"
+                filter="url(#hwGlow)"
+                className="animate-marker-reveal"
+              />
+            </g>
+          )}
+        </svg>
+      </div>
+
+      {/* Right Side Telemetry Panel */}
+      <div className="sm:col-span-5 space-y-3">
+        {latestBall && latestMeta ? (
+          <div className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wider"
+                style={{
+                  backgroundColor: `${latestMeta.color}22`,
+                  color: latestMeta.color,
+                  border: `1px solid ${latestMeta.color}55`,
+                }}
+              >
+                {latestMeta.isWicket
+                  ? `OUT · ${latestMeta.zone}`
+                  : latestMeta.label === '6'
+                    ? 'SIX'
+                    : latestMeta.label === '4'
+                      ? 'FOUR'
+                      : latestMeta.label === '0'
+                        ? 'DOT'
+                        : `${latestMeta.label} RUN${latestBall.totalRuns === 1 ? '' : 'S'}`}
+              </span>
+              <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                #{latestBall.seq} · {latestMeta.lengthLabel}
+              </span>
+            </div>
+            <p className="mt-2 text-xs font-semibold text-white">{latestBall.batter}</p>
+            <p className="text-[11px] text-slate-400">
+              {latestMeta.zone} · off {latestBall.bowler}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">
+            Waiting for first delivery...
+          </div>
+        )}
+
+        {/* Off-side vs Leg-side Distribution */}
+        <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-3">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+            <span className="text-sky-300">Off {offPct}%</span>
+            <span className="text-slate-500">{battingTeam} Split</span>
+            <span className="text-emerald-300">Leg {legPct}%</span>
+          </div>
+          <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full bg-sky-400 transition-all duration-500"
+              style={{ width: `${offPct}%` }}
+            />
+            <div
+              className="h-full bg-emerald-400 transition-all duration-500"
+              style={{ width: `${legPct}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-[10px] text-slate-500 tabular-nums">
+            {history.length} recent scoring shots plotted · simulated trajectory
+          </p>
+        </div>
+
+        {/* Mini Outcome Legend */}
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-amber-400" /> 6s
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-sky-400" /> 4s
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" /> 1–3
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-rose-500" /> Wicket
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-purple-400" /> Extra
+          </span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-const FIELDERS = [
-  { x: CX - 18, y: CY + 42, name: 'Slip' },
-  { x: CX - 92, y: CY + 12, name: 'Point' },
-  { x: CX - 98, y: CY - 34, name: 'Cover' },
-  { x: CX - 42, y: CY - 62, name: 'Mid-Off' },
-  { x: CX + 44, y: CY - 62, name: 'Mid-On' },
-  { x: CX + 104, y: CY - 20, name: 'Mid-Wkt' },
-  { x: CX + 76, y: CY + 46, name: 'Sq Leg' },
-  { x: CX + 148, y: CY + 30, name: 'Fine Leg' },
-  { x: CX - 150, y: CY + 18, name: '3rd Man' },
-];
+// ---------- Broadcast Hawk-Eye 22-Yard Pitch Map ----------
+function PitchMapSvg({
+  latestBall,
+  inningsBalls,
+}: {
+  latestBall: BallItem | null;
+  inningsBalls: BallItem[];
+}) {
+  const recent = useMemo(
+    () => inningsBalls.slice(-18).map((b) => ({ seq: b.seq, meta: getShotMeta(b) })),
+    [inningsBalls],
+  );
+
+  const lengthCounts = useMemo(() => {
+    const map = { Yorker: 0, Full: 0, Good: 0, Short: 0 };
+    for (const r of recent) {
+      if (r.meta.lengthLabel in map) {
+        map[r.meta.lengthLabel as keyof typeof map] += 1;
+      }
+    }
+    return map;
+  }, [recent]);
+
+  const mapY = (py: number) => 28 + (1 - py) * 188; // 0 = near batter (bottom), 1 = bowler end (top)
+  const mapX = (px: number) => 110 + px * 52;
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 p-3">
+      <div className="sm:col-span-6 flex justify-center">
+        <svg
+          viewBox="0 0 220 245"
+          className="h-[240px] w-[215px] select-none"
+          role="img"
+          aria-label="Hawk-Eye pitch length bounce heatmap"
+        >
+          {/* Pitch outer turf */}
+          <rect x={16} y={12} width={188} height={222} rx={14} fill="#0A271D" stroke="rgba(148,163,184,0.18)" />
+          {/* 22-yard strip */}
+          <rect x={54} y={24} width={112} height={198} rx={4} fill="#B89B72" fillOpacity="0.82" />
+
+          {/* Length zone bands */}
+          <rect x={54} y={24} width={112} height={58} fill="rgba(244,63,94,0.12)" />
+          <rect x={54} y={82} width={112} height={62} fill="rgba(16,185,129,0.14)" />
+          <rect x={54} y={144} width={112} height={46} fill="rgba(56,189,248,0.14)" />
+          <rect x={54} y={190} width={112} height={32} fill="rgba(251,191,36,0.16)" />
+
+          {/* Zone dividers & labels */}
+          <line x1={54} x2={166} y1={82} y2={82} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" />
+          <line x1={54} x2={166} y1={144} y2={144} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" />
+          <line x1={54} x2={166} y1={190} y2={190} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" />
+
+          <text x={24} y={56} fontSize="7.5" fill="#FDA4AF" fontWeight="700">SHORT</text>
+          <text x={24} y={116} fontSize="7.5" fill="#6EE7B7" fontWeight="700">GOOD</text>
+          <text x={24} y={170} fontSize="7.5" fill="#7DD3FC" fontWeight="700">FULL</text>
+          <text x={24} y={208} fontSize="7.5" fill="#FDE68A" fontWeight="700">YORK</text>
+
+          {/* Stump lines (off / middle / leg) */}
+          {[-14, 0, 14].map((dx) => (
+            <line
+              key={dx}
+              x1={110 + dx}
+              x2={110 + dx}
+              y1={24}
+              y2={222}
+              stroke="rgba(15,23,42,0.22)"
+              strokeWidth="1"
+            />
+          ))}
+
+          {/* Crease & stumps */}
+          <line x1={44} x2={176} y1={210} y2={210} stroke="#F8FAFC" strokeWidth="1.5" />
+          {[-12, 0, 12].map((dx) => (
+            <rect key={dx} x={110 + dx - 1.5} y={214} width={3} height={8} rx={0.8} fill="#FFFFFF" />
+          ))}
+
+          {/* Recent Pitch Bounce Dots */}
+          {recent.map((r, i) => {
+            const isLatest = latestBall?.seq === r.seq;
+            const cx = mapX(r.meta.pitchX);
+            const cy = mapY(r.meta.pitchY);
+            if (isLatest) {
+              return (
+                <g key={`p-latest-${r.seq}`}>
+                  <circle cx={cx} cy={cy} r={8} fill="none" stroke={r.meta.color} strokeWidth="2" className="animate-ripple" />
+                  <circle cx={cx} cy={cy} r={5.2} fill={r.meta.color} stroke="#FFFFFF" strokeWidth="2" className="animate-bounce-dot" />
+                </g>
+              );
+            }
+            const op = 0.28 + (i / Math.max(1, recent.length)) * 0.45;
+            return <circle key={r.seq} cx={cx} cy={cy} r={3.6} fill={r.meta.color} fillOpacity={op} />;
+          })}
+        </svg>
+      </div>
+
+      {/* Length Breakdown Bars */}
+      <div className="sm:col-span-6 space-y-2.5">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+          Bowling Length Mix (Last {recent.length} Balls)
+        </p>
+        {(
+          [
+            { k: 'Short', color: '#F43F5E', n: lengthCounts.Short },
+            { k: 'Good', color: '#10B981', n: lengthCounts.Good },
+            { k: 'Full', color: '#38BDF8', n: lengthCounts.Full },
+            { k: 'Yorker', color: '#FBBF24', n: lengthCounts.Yorker },
+          ] as const
+        ).map((row) => {
+          const pct = recent.length > 0 ? Math.round((row.n / recent.length) * 100) : 0;
+          return (
+            <div key={row.k} className="space-y-1">
+              <div className="flex justify-between text-[11px] tabular-nums">
+                <span className="font-medium text-slate-300">{row.k}</span>
+                <span className="text-slate-400">
+                  {row.n} ({pct}%)
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${pct}%`, backgroundColor: row.color }}
+                />
+              </div>
+            </div>
+          );
+        })}
+        <p className="pt-1 text-[10px] text-slate-500">
+          Simulated pitch-map projection synced live with every delivery.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function LiveFieldVisualizer({
   latestBall,
   historyBalls,
   battingTeam,
-  bowlingTeam,
   visible,
   onToggle,
 }: LiveFieldVisualizerProps) {
-  const [animPhase, setAnimPhase] = useState<'idle' | 'bowl' | 'hit' | 'done'>('idle');
-  const lastSeqRef = useRef<number>(0);
+  const [mode, setMode] = useState<TrackerMode>('wheel');
 
-  const shot = useMemo(
-    () => (latestBall ? computeShotVector(latestBall) : null),
-    [latestBall],
+  const inningsBalls = useMemo(
+    () =>
+      latestBall ? historyBalls.filter((b) => b.innings === latestBall.innings) : historyBalls,
+    [historyBalls, latestBall],
   );
-
-  // Recent scoring shots for the Wagon Wheel overlay
-  const wheelShots = useMemo(() => {
-    if (!latestBall) return [];
-    return historyBalls
-      .filter((b) => b.innings === latestBall.innings && (b.totalRuns > 0 || b.isWicket))
-      .slice(-24)
-      .map((b) => ({ seq: b.seq, shot: computeShotVector(b) }));
-  }, [historyBalls, latestBall]);
-
-  // Trigger real-time delivery animation every time a new seq arrives
-  useEffect(() => {
-    if (!latestBall || latestBall.seq === lastSeqRef.current) return;
-    lastSeqRef.current = latestBall.seq;
-    setAnimPhase('bowl');
-    const t1 = window.setTimeout(() => setAnimPhase('hit'), 380);
-    const t2 = window.setTimeout(() => setAnimPhase('done'), 1250);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [latestBall]);
-
-  const targetPt = shot ? polarToField(shot.angleDeg, shot.dist) : { x: BAT_X, y: BAT_Y };
-  const ctrlX = (BAT_X + targetPt.x) / 2 + (shot && shot.label === '6' ? 0 : (targetPt.x - CX) * 0.08);
-  const ctrlY = (BAT_Y + targetPt.y) / 2 - (shot && shot.label === '6' ? 42 : shot && shot.label === '4' ? 12 : 6);
-  const shotPath = `M ${BAT_X} ${BAT_Y} Q ${ctrlX} ${ctrlY} ${targetPt.x} ${targetPt.y}`;
 
   return (
     <section
-      aria-label="Live stadium shot projection"
+      aria-label="Live Hawk-Eye shot tracker"
       className="stadium-card overflow-hidden rounded-2xl"
     >
-      {/* Compact Header Bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 px-4 py-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          <span className="truncate text-[11px] font-bold uppercase tracking-[0.12em] text-slate-200">
-            Live Pitch &amp; Wagon Wheel
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 px-3.5 py-2">
+        <div className="flex items-center gap-2">
+          <Radar className="h-3.5 w-3.5 text-emerald-400" />
+          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-200">
+            Shot Tracker
           </span>
-          {latestBall && shot && (
-            <span
-              className="hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-              style={{
-                backgroundColor: `${shot.color}22`,
-                color: shot.color,
-                border: `1px solid ${shot.color}55`,
-              }}
-            >
-              {shot.isWicket ? `OUT · ${shot.zone}` : `${shot.label} · ${shot.zone}`}
-            </span>
+
+          {visible && (
+            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/60 p-0.5">
+              <button
+                type="button"
+                onClick={() => setMode('wheel')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                  mode === 'wheel'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Radar className="h-2.5 w-2.5" /> Wagon Wheel
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('pitch')}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                  mode === 'pitch'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Crosshair className="h-2.5 w-2.5" /> Pitch Map
+              </button>
+            </div>
           )}
         </div>
 
@@ -250,311 +605,16 @@ export function LiveFieldVisualizer({
         </button>
       </div>
 
-      {visible && (
-        <div className="relative bg-gradient-to-b from-[#06130E] via-[#071812] to-[#06110D] p-2 sm:p-3">
-          <svg
-            viewBox="0 0 520 260"
-            className="mx-auto block w-full max-w-[660px] select-none"
-            role="img"
-            aria-label={
-              latestBall && shot
-                ? `${latestBall.batter} hits ${shot.label} toward ${shot.zone} off ${latestBall.bowler}`
-                : 'Cricket field visualizer'
-            }
-          >
-            <defs>
-              <radialGradient id="turfGlow" cx="50%" cy="50%" r="55%">
-                <stop offset="0%" stopColor="#145338" />
-                <stop offset="55%" stopColor="#0D3B27" />
-                <stop offset="100%" stopColor="#072217" />
-              </radialGradient>
-              <linearGradient id="pitchGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#C8A97E" stopOpacity="0.88" />
-                <stop offset="50%" stopColor="#DEC298" stopOpacity="0.94" />
-                <stop offset="100%" stopColor="#C2A074" stopOpacity="0.88" />
-              </linearGradient>
-              <filter id="glowBall" x="-50%" y="-50%" width="200%" height="200%">
-                <feGaussianBlur stdDeviation="2.5" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-
-            {/* Outer Stadium Oval / Stands Ring */}
-            <ellipse cx={CX} cy={CY} rx={226} ry={118} fill="#091521" stroke="rgba(148,163,184,0.16)" strokeWidth="1.5" />
-
-            {/* Mowed Grass Field */}
-            <ellipse cx={CX} cy={CY} rx={RX} ry={RY} fill="url(#turfGlow)" stroke="rgba(255,255,255,0.45)" strokeWidth="2" />
-
-            {/* Subtle mowed turf stripes */}
-            {[-120, -60, 0, 60, 120].map((offset) => (
-              <rect
-                key={offset}
-                x={CX + offset - 14}
-                y={CY - RY}
-                width={28}
-                height={RY * 2}
-                fill="rgba(255,255,255,0.025)"
-                clipPath="inset(0 round 50%)"
-              />
-            ))}
-
-            {/* 30-yard Fielding Circle */}
-            <ellipse
-              cx={CX}
-              cy={CY}
-              rx={RX * 0.56}
-              ry={RY * 0.56}
-              fill="none"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth="1.2"
-              strokeDasharray="6 5"
-            />
-
-            {/* 22-Yard Pitch Strip */}
-            <rect
-              x={CX - 11}
-              y={CY - 34}
-              width={22}
-              height={68}
-              rx={3}
-              fill="url(#pitchGrad)"
-              stroke="rgba(255,255,255,0.35)"
-              strokeWidth="0.8"
-            />
-            {/* Crease Lines */}
-            <line x1={CX - 15} x2={CX + 15} y1={CY - 24} y2={CY - 24} stroke="rgba(255,255,255,0.78)" strokeWidth="1.1" />
-            <line x1={CX - 15} x2={CX + 15} y1={CY + 24} y2={CY + 24} stroke="rgba(255,255,255,0.78)" strokeWidth="1.1" />
-
-            {/* Historical Wagon Wheel Rays */}
-            {wheelShots.map(({ seq, shot: s }) => {
-              const p = polarToField(s.angleDeg, s.dist);
-              const isLatest = latestBall?.seq === seq;
-              return (
-                <g key={seq} opacity={isLatest ? 0 : 0.28}>
-                  <line
-                    x1={BAT_X}
-                    y1={BAT_Y}
-                    x2={p.x}
-                    y2={p.y}
-                    stroke={s.color}
-                    strokeWidth={s.label === '6' || s.label === '4' ? 1.4 : 0.8}
-                  />
-                  <circle cx={p.x} cy={p.y} r={2} fill={s.color} />
-                </g>
-              );
-            })}
-
-            {/* Fielders (subtle tactical dots for bowling team) */}
-            {FIELDERS.map((f) => (
-              <g key={f.name}>
-                <circle
-                  cx={f.x}
-                  cy={f.y}
-                  r={4.2}
-                  fill="#0F172A"
-                  stroke="#F59E0B"
-                  strokeWidth="1.5"
-                />
-                <circle cx={f.x} cy={f.y} r={1.6} fill="#FBBF24" />
-              </g>
-            ))}
-
-            {/* Wicket Stumps — Bowler End (top) */}
-            {[-3, 0, 3].map((dx) => (
-              <circle key={`ts-${dx}`} cx={CX + dx} cy={CY - 28} r={1.1} fill="#F8FAFC" />
-            ))}
-
-            {/* Wicket Stumps — Striker End (bottom) — shatter on WICKET! */}
-            {[-3, 0, 3].map((dx, i) => (
-              <g
-                key={`bs-${dx}`}
-                style={{
-                  transformOrigin: `${CX}px ${CY + 28}px`,
-                  transform:
-                    shot?.isWicket && animPhase !== 'bowl'
-                      ? `translate(${(i - 1) * 9}px, ${4 + i * 2}px) rotate(${(i - 1) * 48}deg)`
-                      : 'none',
-                  transition: 'transform 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              >
-                <rect
-                  x={CX + dx - 0.9}
-                  y={CY + 26}
-                  width={1.8}
-                  height={5.5}
-                  rx={0.5}
-                  fill={shot?.isWicket && animPhase !== 'bowl' ? '#F43F5E' : '#F8FAFC'}
-                />
-              </g>
-            ))}
-
-            {/* Bowler Player Marker (animates run-up) */}
-            <g
-              style={{
-                transform:
-                  animPhase === 'bowl' ? 'translateY(8px)' : 'translateY(0px)',
-                transition: 'transform 0.35s ease-out',
-              }}
-            >
-              <circle cx={BOWL_X} cy={BOWL_Y - 12} r={6} fill="#F59E0B" stroke="#080D14" strokeWidth="1.5" />
-              <text x={BOWL_X} y={BOWL_Y - 9.2} textAnchor="middle" fontSize="5.2" fontWeight="800" fill="#080D14">
-                B
-              </text>
-            </g>
-
-            {/* Non-Striker Marker */}
-            <g
-              style={{
-                transform:
-                  animPhase === 'hit' && latestBall && latestBall.totalRuns > 0 && latestBall.totalRuns < 4
-                    ? 'translateY(28px)'
-                    : 'translateY(0px)',
-                transition: 'transform 0.7s ease-in-out',
-              }}
-            >
-              <circle cx={CX - 9} cy={CY - 18} r={4.6} fill="#38BDF8" stroke="#080D14" strokeWidth="1.3" />
-            </g>
-
-            {/* Striker Player + Animated Bat */}
-            <g
-              style={{
-                transform:
-                  animPhase === 'hit' && latestBall && latestBall.totalRuns > 0 && latestBall.totalRuns < 4
-                    ? 'translateY(-24px)'
-                    : 'translateY(0px)',
-                transition: 'transform 0.7s ease-in-out',
-              }}
-            >
-              {/* Bat swing */}
-              <line
-                x1={BAT_X + 4}
-                y1={BAT_Y + 3}
-                x2={BAT_X + 12}
-                y2={BAT_Y - 5}
-                stroke="#FDE68A"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                style={{
-                  transformOrigin: `${BAT_X + 4}px ${BAT_Y + 3}px`,
-                  transform: animPhase === 'hit' ? 'rotate(-105deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              />
-              <circle cx={BAT_X} cy={BAT_Y + 5} r={6} fill="#38BDF8" stroke="#080D14" strokeWidth="1.5" />
-              <text x={BAT_X} y={BAT_Y + 7.8} textAnchor="middle" fontSize="5.2" fontWeight="800" fill="#080D14">
-                S
-              </text>
-            </g>
-
-            {/* Ball Delivery Zip (Bowler -> Crease) */}
-            {latestBall && animPhase === 'bowl' && (
-              <circle
-                cx={BOWL_X}
-                cy={BOWL_Y}
-                r={3.2}
-                fill="#FFFFFF"
-                filter="url(#glowBall)"
-              >
-                <animate
-                  attributeName="cy"
-                  from={String(BOWL_Y)}
-                  to={String(BAT_Y)}
-                  dur="0.36s"
-                  fill="freeze"
-                />
-              </circle>
-            )}
-
-            {/* Animated Shot Trajectory Arc + Impact Ring */}
-            {latestBall && shot && (animPhase === 'hit' || animPhase === 'done') && (
-              <g>
-                {!shot.isWicket && (
-                  <path
-                    d={shotPath}
-                    fill="none"
-                    stroke={shot.color}
-                    strokeWidth={shot.label === '6' ? 3.2 : shot.label === '4' ? 2.6 : 1.9}
-                    strokeLinecap="round"
-                    strokeDasharray={shot.label === '6' ? 'none' : '5 3'}
-                    opacity={animPhase === 'hit' ? 0.95 : 0.72}
-                  />
-                )}
-
-                {/* Expanding shockwave on boundary or wicket */}
-                {(shot.label === '6' || shot.label === '4' || shot.isWicket) && (
-                  <circle
-                    cx={shot.isWicket ? CX : targetPt.x}
-                    cy={shot.isWicket ? CY + 28 : targetPt.y}
-                    r={shot.label === '6' ? 16 : 12}
-                    fill={shot.color}
-                    fillOpacity="0.22"
-                    stroke={shot.color}
-                    strokeWidth="1.5"
-                  >
-                    <animate attributeName="r" values="4;18;12" dur="0.7s" repeatCount="1" />
-                    <animate attributeName="opacity" values="1;0.55;0.25" dur="0.7s" fill="freeze" />
-                  </circle>
-                )}
-
-                {/* Final Ball Position Marker */}
-                <circle
-                  cx={shot.isWicket ? CX : targetPt.x}
-                  cy={shot.isWicket ? CY + 28 : targetPt.y}
-                  r={shot.label === '6' ? 5.2 : 4}
-                  fill="#FFFFFF"
-                  stroke={shot.color}
-                  strokeWidth="2.2"
-                  filter="url(#glowBall)"
-                />
-              </g>
-            )}
-
-            {/* Field Legend */}
-            <text x={14} y={248} fontSize="8.5" fill="#94A3B8" fontWeight="600">
-              {battingTeam} (S = Striker) · {bowlingTeam} (B = Bowler)
-            </text>
-            <text x={506} y={248} textAnchor="end" fontSize="8.5" fill="#64748B">
-              Wagon wheel: last {wheelShots.length} scoring shots
-            </text>
-          </svg>
-
-          {/* Compact Live Callout Overlay */}
-          {latestBall && shot && (
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 px-1.5 text-[11px]">
-              <p className="text-slate-300">
-                <strong className="text-white">{latestBall.batter}</strong>
-                {shot.isWicket ? (
-                  <span className="text-rose-400 font-semibold">
-                    {' '}
-                    — OUT ({shot.zone}) off {latestBall.bowler}
-                  </span>
-                ) : (
-                  <>
-                    {' '}
-                    <span className="text-slate-500">played</span>{' '}
-                    <strong style={{ color: shot.color }}>
-                      {shot.label === '6'
-                        ? 'SIX'
-                        : shot.label === '4'
-                          ? 'FOUR'
-                          : shot.label === '0'
-                            ? 'dot ball'
-                            : `${shot.label}`}
-                    </strong>{' '}
-                    <span className="text-slate-400">to {shot.zone}</span>
-                  </>
-                )}
-              </p>
-              <span className="text-[10px] text-slate-500 tabular-nums">
-                Ball #{latestBall.seq} · Over {latestBall.over}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+      {visible &&
+        (mode === 'wheel' ? (
+          <WagonWheelSvg
+            latestBall={latestBall}
+            inningsBalls={inningsBalls}
+            battingTeam={battingTeam}
+          />
+        ) : (
+          <PitchMapSvg latestBall={latestBall} inningsBalls={inningsBalls} />
+        ))}
     </section>
   );
 }
