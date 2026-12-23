@@ -326,6 +326,10 @@ export default function App() {
     showToast('Signed out');
   };
 
+  // Always scope UI feeds & analytics strictly to the active match cycle (prevents old-cycle bleed)
+  const activeCycle = scorecard?.cycle ?? match?.currentCycle ?? 1;
+  const cycleBalls = balls.filter((b) => b.cycle === activeCycle);
+
   const handleEnablePush = async () => {
     const res = await subscribeToWicketAlerts(MATCH_ID, token);
     if (res.ok) setPushEnabled(true);
@@ -496,8 +500,8 @@ export default function App() {
 
               {/* Animated Live Pitch & Wagon Wheel Shot Projection */}
               <LiveFieldVisualizer
-                latestBall={balls.length > 0 ? balls[balls.length - 1] : null}
-                historyBalls={balls}
+                latestBall={cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1] : null}
+                historyBalls={cycleBalls}
                 battingTeam={scorecard.battingTeam}
                 bowlingTeam={scorecard.bowlingTeam}
                 visible={showPitch}
@@ -505,7 +509,7 @@ export default function App() {
               />
 
               {/* Active Partnership Progress Bar */}
-              <ActivePartnershipBar scorecard={scorecard} balls={balls} />
+              <ActivePartnershipBar scorecard={scorecard} balls={cycleBalls} />
 
               {/* Admin Controls (only visible to admin role) */}
               {user?.role === 'admin' && token && (
@@ -549,17 +553,17 @@ export default function App() {
               {/* Desktop Content */}
               <div className="hidden lg:block">
                 {mainTab === 'live' ? (
-                  <BallFeed balls={balls} loading={loading} />
+                  <BallFeed balls={cycleBalls} loading={loading} />
                 ) : (
-                  <ScorecardView match={match} scorecard={scorecard} balls={balls} />
+                  <ScorecardView match={match} scorecard={scorecard} balls={cycleBalls} />
                 )}
               </div>
 
               {/* Mobile Active Tab Content */}
               <div className="lg:hidden">
-                {mobileTab === 'live' && <BallFeed balls={balls} loading={loading} />}
+                {mobileTab === 'live' && <BallFeed balls={cycleBalls} loading={loading} />}
                 {mobileTab === 'scorecard' && (
-                  <ScorecardView match={match} scorecard={scorecard} balls={balls} />
+                  <ScorecardView match={match} scorecard={scorecard} balls={cycleBalls} />
                 )}
                 {mobileTab === 'predict' && (
                   <PredictionsPanel
