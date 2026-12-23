@@ -1,0 +1,21 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time AI-powered cricket match centre built for India AI Open",
+  "type": "module",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "build:server": "npm --prefix server run build",
+    "build": "npm run build:client && npm run build:server",
+    "start": "npm --prefix server run start",
+    "test:unit": "npm --prefix server test",
+    "test:contract": "node scripts/contract-test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
