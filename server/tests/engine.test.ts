@@ -8,7 +8,7 @@ import {
 } from '../src/engine/scorecard.js';
 import { generateNextBall } from '../src/engine/simulator.js';
 import { buildDemoMatch } from '../src/db/seed.js';
-import { answerFromFacts, moderateChatMessage } from '../src/services/ai.js';
+import { answerFromFacts, askTheMatch, clearAskCache, moderateChatMessage } from '../src/services/ai.js';
 import { InMemorySlidingWindowLimiter } from '../src/services/rateLimit.js';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../src/services/auth.js';
 import { BallRingBuffer } from '../src/ws/ringBuffer.js';
@@ -154,4 +154,26 @@ test('BallRingBuffer serves contiguous RAM replays and falls back cleanly on evi
     [2, 3, 4],
   );
   assert.deepEqual(buf.getSince(4), []); // caught up
+});
+
+test('askTheMatch caches normalized questions per ball seq and refreshes on next ball', async () => {
+  clearAskCache();
+  const match = buildDemoMatch();
+  const balls: BallRecord[] = [generateNextBall(match, [], 1, { runsOffBat: 4 })!.ball];
+  const sc1 = computeMatchScorecard(match, balls);
+
+  const first = await askTheMatch('Who is the top scorer?', sc1, balls);
+  assert.equal(first.cached, false);
+
+  // Different punctuation & casing should hit the exact same cache key for seq=1
+  const second = await askTheMatch('who is the top scorer!!', sc1, balls);
+  assert.equal(second.cached, true);
+  assert.equal(second.answer, first.answer);
+
+  // Next delivery advances lastSeq -> fresh calculation (cache miss)
+  const balls2 = [...balls, generateNextBall(match, balls, 2, { runsOffBat: 6 })!.ball];
+  const sc2 = computeMatchScorecard(match, balls2);
+  const third = await askTheMatch('Who is the top scorer?', sc2, balls2);
+  assert.equal(third.cached, false);
+  assert.match(third.answer, /10 runs off 2 balls/);
 });

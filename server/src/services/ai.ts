@@ -450,26 +450,65 @@ function numbersAreGrounded(answer: string, contextJson: string): boolean {
   return true;
 }
 
+// Bounded per-(match, seq) Q&A cache: prevents thundering-herd LLM quota burn
+// when many fans ask the same question between deliveries.
+interface CachedAskResponse {
+  answer: string;
+  grounded: boolean;
+  aiGenerated: boolean;
+  sourceSnapshot: { score: string; overs: string; seq: number };
+}
+
+const ASK_CACHE_MAX = 200;
+const askCache = new Map<string, CachedAskResponse>();
+
+function normalizeQuestion(q: string): string {
+  return q.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export function getAskCacheStats() {
+  return { size: askCache.size, capacity: ASK_CACHE_MAX };
+}
+
+export function clearAskCache(): void {
+  askCache.clear();
+}
+
 export async function askTheMatch(
   question: string,
   scorecard: MatchScorecard,
   recentBalls: BallRecord[],
-): Promise<{ answer: string; grounded: boolean; aiGenerated: boolean; sourceSnapshot: { score: string; overs: string; seq: number } }> {
+): Promise<CachedAskResponse & { cached?: boolean }> {
   const sourceSnapshot = {
     score: `${scorecard.runs}/${scorecard.wickets}`,
     overs: scorecard.overs,
     seq: scorecard.lastSeq,
   };
 
+  const cacheKey = `${scorecard.matchId}:${scorecard.lastSeq}:${normalizeQuestion(question)}`;
+  const hit = askCache.get(cacheKey);
+  if (hit) {
+    return { ...hit, cached: true };
+  }
+
+  const remember = (res: CachedAskResponse): CachedAskResponse & { cached: boolean } => {
+    if (askCache.size >= ASK_CACHE_MAX) {
+      const oldestKey = askCache.keys().next().value;
+      if (oldestKey) askCache.delete(oldestKey);
+    }
+    askCache.set(cacheKey, res);
+    return { ...res, cached: false };
+  };
+
   // Hard pre-guard for out-of-scope questions so LLM is never tempted to hallucinate
   for (const rule of OUT_OF_SCOPE_PATTERNS) {
     if (rule.re.test(question)) {
-      return {
+      return remember({
         answer: `${rule.reason} Ask me about the current score, top scorer, best bowler, extras, run rate, wickets, boundaries, or recent balls.`,
         grounded: true,
         aiGenerated: false,
         sourceSnapshot,
-      };
+      });
     }
   }
 
@@ -483,22 +522,22 @@ export async function askTheMatch(
   );
 
   if (aiAnswer && numbersAreGrounded(aiAnswer, contextJson)) {
-    return {
+    return remember({
       answer: aiAnswer,
       grounded: true,
       aiGenerated: true,
       sourceSnapshot,
-    };
+    });
   }
 
   // Deterministic exact-stats fallback guarantees zero hallucinations
   const fallback = answerFromFacts(question, scorecard, recentBalls);
-  return {
+  return remember({
     answer: fallback.answer,
     grounded: fallback.grounded,
     aiGenerated: false,
     sourceSnapshot,
-  };
+  });
 }
 
 // ---------- G2: AI Innings Summary (3 Highlights) ----------

@@ -8,7 +8,8 @@ import {
   requireAuth,
   type AuthenticatedRequest,
 } from '../middleware/auth.js';
-import { askTheMatch, moderateChatMessage } from '../services/ai.js';
+import { config } from '../config.js';
+import { askTheMatch, getAskCacheStats, moderateChatMessage } from '../services/ai.js';
 import { fetchExternalLiveMatches } from '../services/liveCricketFeed.js';
 import { hashPassword, signToken, toPublicUser, verifyPassword } from '../services/auth.js';
 import type { EventBus } from '../services/bus.js';
@@ -89,6 +90,12 @@ export function createApiRouter(deps: {
       db: db.kind,
       bus: bus.kind,
       instance: process.env.INSTANCE_ID || 'single',
+      ai: {
+        configured: Boolean(config.geminiApiKey),
+        model: config.geminiApiKey ? config.geminiModel : 'grounded-fallback',
+        askCache: getAskCacheStats(),
+      },
+      replay: hub.getReplayStats(),
       timestamp: new Date().toISOString(),
     });
   });
