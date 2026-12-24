@@ -18,11 +18,11 @@ Sub-second WebSocket score fan-out (**~7 ms** max across 50 concurrent clients l
 |---|---|---|---|
 | **M1** | Auth & server-enforced roles (`fan` / `admin`) | Done | `scrypt` salted hashing + HS256 JWT; role always forced to `fan` on signup; `requireAdmin` on `/simulate` |
 | **M2** | Sequenced live feed & exact scorecard | Done | Atomic monotonic `seq` per match; legal-balls-only overs, extras (w/nb/b/lb), RR/RRR, FOW, batter/bowler stats |
-| **M3** | Realtime WS fan-out (<1s) & reconnect replay | Done | Native `ws` hub at `/ws?matchId=<id>&since=<seq>` with buffered race-free replay & dedupe (`max 7.2ms` @ 50 clients) |
+| **M3** | Realtime WS fan-out (<1s) & reconnect replay | Done | Native `ws` hub at `/ws?matchId=<id>&since=<seq>` with hot 300-ball RAM `BallRingBuffer`, race-free replay & dedupe |
 | **M4** | Predictions & live leaderboard | Done | `0-5`, `6-10`, `11+` locked once over starts, DB `UNIQUE` per fan/over, 10/3/0 scoring on 6th legal ball |
-| **M5** | Fan chat + 5/10s rate limit + AI moderation | Done | Realtime WS chat, sliding-window rate limiter (`429`), fast rule + Gemini moderation (`422`) |
-| **M6** | Grounded AI commentary & "Ask the match" | Done | Non-blocking per-ball commentary + strict JSON-grounded Q&A with numeric verification & honest refusal |
-| **M7** | Responsive mobile UI, states & a11y | Done | Dark broadcast UI, mobile bottom nav, skeletons, empty/error states, `aria-live`, keyboard modal Escape |
+| **M5** | Fan chat + 5/10s rate limit + AI moderation | Done | Realtime WS chat, sliding-window rate limiter (`429`), fast rule + Gemini moderation (`422`), quick reactions |
+| **M6** | Grounded AI commentary & "Ask the match" | Done | Non-blocking per-ball commentary + per-`(match, seq)` cached Q&A with numeric verification & honest refusal |
+| **M7** | Responsive mobile UI, states & a11y | Done | Dark stadium UI, Hawk-Eye Wagon Wheel & Pitch Map, Win Probability, Partnership, Playing XI, Phase stats |
 | **G1** | Scale WS hub across 2 instances (Redis pub/sub) | Done | `RedisEventBus` + `RedisSlidingWindowLimiter` + `docker-compose.yml` (2 API nodes behind Nginx) |
 | **G2** | AI innings summary with 3 highlights | Done | Auto-generated on innings end, stored in `innings_summaries`, broadcast over WS |
 | **B1** | Push notifications for wickets | Done | VAPID Web Push (`web-push` + Service Worker `push` / `notificationclick`) |

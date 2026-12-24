@@ -157,7 +157,7 @@ async function run() {
   assert.ok(rateLimited, 'Chat must enforce 5 msgs / 10s with HTTP 429');
   console.log(`[PASS] M5 Chat moderation (HTTP 422) & sliding-window rate limit (${okCount} allowed, 429 enforced)`);
 
-  // 6. Ask the match (grounded stats + refusal)
+  // 6. Ask the match (grounded stats + cache hit + refusal)
   const askStats = await req('/api/matches/demo/ask', {
     method: 'POST',
     body: JSON.stringify({ question: 'Who is the top scorer?' }),
@@ -165,13 +165,20 @@ async function run() {
   assert.equal(askStats.status, 200);
   assert.ok(typeof askStats.data.answer === 'string' && askStats.data.answer.length > 10);
 
+  const askCached = await req('/api/matches/demo/ask', {
+    method: 'POST',
+    body: JSON.stringify({ question: 'who is the top scorer?' }),
+  });
+  assert.equal(askCached.status, 200);
+  assert.equal(askCached.data.cached, true, 'Repeated question on same ball seq must hit cache');
+
   const askRefusal = await req('/api/matches/demo/ask', {
     method: 'POST',
     body: JSON.stringify({ question: 'What is the stadium weather temperature right now?' }),
   });
   assert.equal(askRefusal.status, 200);
   assert.match(askRefusal.data.answer, /do not have|cannot/i);
-  console.log('[PASS] M6 Ask the match (grounded answer + honest refusal)');
+  console.log('[PASS] M6 Ask the match (grounded answer, per-seq cache hit, honest refusal)');
 
   // 7. REALTIME 50-CLIENT WEBSOCKET FAN-OUT TEST (<1000ms SLA!)
   const latestResp = await req('/api/matches/demo');
@@ -218,7 +225,7 @@ async function run() {
 
   // 8. Reconnect replay test (since = startSeq - 3 must replay exactly missed balls in strict order)
   const replaySince = Math.max(0, startSeq - 3);
-  const replayedSeqs = await new Promise((resolve, reject) => {
+  const { replayedSeqs, replaySource } = await new Promise((resolve, reject) => {
     const seqs = [];
     const ws = new WebSocket(`${WS_BASE}/ws?matchId=demo&since=${replaySince}`);
     const timer = setTimeout(() => {
@@ -231,7 +238,7 @@ async function run() {
       if (msg.type === 'replay_done') {
         clearTimeout(timer);
         ws.close();
-        resolve(seqs);
+        resolve({ replayedSeqs: seqs, replaySource: msg.source });
       }
     });
     ws.on('error', reject);
@@ -241,7 +248,9 @@ async function run() {
   for (let i = 1; i < replayedSeqs.length; i++) {
     assert.ok(replayedSeqs[i] > replayedSeqs[i - 1], 'Replayed balls must be strictly ascending by seq');
   }
-  console.log(`[PASS] M3 Reconnect replay: since=${replaySince} replayed ${replayedSeqs.length} balls strictly ordered [${replayedSeqs.join(', ')}]`);
+  console.log(
+    `[PASS] M3 Reconnect replay (${replaySource}): since=${replaySince} replayed ${replayedSeqs.length} balls strictly ordered [${replayedSeqs.join(', ')}]`,
+  );
 
   console.log('\nALL CONTRACT, RBAC, MODERATION, AI & 50-CLIENT WS TESTS PASSED!\n');
 }

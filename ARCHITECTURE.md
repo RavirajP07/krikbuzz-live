@@ -181,10 +181,10 @@ Instead of storing mutable counters (`runs`, `wickets`, `overs`) that can drift 
    - *Fix:* Horizontally scale stateless WS gateway pods behind an L4/L7 LB (already supported via **Redis Pub/Sub `G1`**), tune `ulimit`/kernel TCP buffers, consider clustering / uWebSockets.js / managed edge fan-out (Cloudflare Durable Objects or Ably/Centrifugo).
 2. **Database read storm on reconnect spikes ("thundering herd" after a wicket or stadium Wi-Fi blip):**
    - *Symptom:* 50k fans reconnecting at once slam `SELECT * FROM balls WHERE seq > ?` on Postgres.
-   - *Fix:* Cache the last ~200 serialized balls in **Redis** (or an in-process ring buffer per instance) so 99.9% of reconnect replays hit RAM with zero DB queries; add jittered exponential backoff on client reconnects; use read replicas + PgBouncer.
+   - *Already Mitigated:* Each node runs a bounded 300-ball **`BallRingBuffer`** (`server/src/ws/ringBuffer.ts`) serving contiguous `since=<seq>` replays directly from RAM with **zero DB queries**, falling back cleanly to Postgres only for older ranges. Next step at multi-region scale: share the ring buffer in Redis Streams + jittered client reconnect backoff.
 3. **LLM rate limits & token cost:**
    - *Symptom:* 100k fans firing "Ask the match" or chat simultaneously exhausts Gemini RPM/TPM immediately.
-   - *Fix:* Cache identical/popular Q&A intents (e.g., "top scorer", "best bowler") per `match_seq` in Redis (one LLM call serves all 100k fans until next ball!); queue commentary asynchronously via a single worker per match (1 ball → 1 LLM call regardless of viewer count); keep deterministic fallback always warm.
+   - *Already Mitigated:* `askTheMatch()` caches normalized responses per `(matchId, lastSeq)` (`server/src/services/ai.ts`) so repeated questions between deliveries share one response and invalidate automatically on `seq + 1`; commentary is 1 async job per ball shared across all fans. Next step: move the cache to Redis for cross-replica sharing.
 4. **Broadcast amplification for chat:**
    - *Symptom:* High-volume chat creates $O(N \times M)$ outbound traffic (100 msgs/sec × 100k fans = 10M msgs/sec!).
    - *Fix:* Shard chat rooms by regional/fan cohort, coalesce/batch chat updates every 250–500ms, and prioritize critical `ball`/`scorecard` frames over chat frames on slow clients.
