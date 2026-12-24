@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { Database } from '../db/types.js';
 import type { EventBus, WsEvent } from '../services/bus.js';
+import { BallRingBuffer, type BufferedBallEvent } from './ringBuffer.js';
 
 interface TrackedSocket extends WebSocket {
   isAlive: boolean;
@@ -12,13 +13,15 @@ interface TrackedSocket extends WebSocket {
 }
 
 const MAX_BUFFERED_BYTES = 2 * 1024 * 1024; // Protect hub from slow clients
+const RING_BUFFER_CAPACITY = 300; // Last 300 balls kept hot in RAM per match
 
 /**
  * High-fan-out WebSocket hub mounted at /ws?matchId=<id>&since=<seq>.
  *
  * Race-free replay algorithm:
  *  1. Subscribe socket to the match EventBus immediately and buffer live events.
- *  2. Read all missed balls (seq > since) from DB in strictly ascending seq order.
+ *  2. Serve missed balls (seq > since) from the hot in-memory BallRingBuffer
+ *     (O(1) RAM hit, zero DB query), falling back to DB only for older ranges.
  *  3. Send missed balls first, tracking lastSentSeq.
  *  4. Drain buffered live events, skipping any ball with seq <= lastSentSeq (dedupe).
  *  5. Switch socket to direct streaming mode.
@@ -27,6 +30,8 @@ export class MatchWebSocketHub {
   private wss: WebSocketServer;
   private matchSockets = new Map<string, Set<TrackedSocket>>();
   private busUnsubs = new Map<string, () => void>();
+  private ringBuffers = new Map<string, BallRingBuffer>();
+  private replayStats = { ringBufferHits: 0, dbFallbacks: 0 };
   private heartbeatTimer: NodeJS.Timeout;
 
   constructor(
@@ -54,6 +59,27 @@ export class MatchWebSocketHub {
     return this.matchSockets.get(matchId)?.size ?? 0;
   }
 
+  getReplayStats() {
+    let bufferedBalls = 0;
+    for (const buf of this.ringBuffers.values()) {
+      bufferedBalls += buf.size;
+    }
+    return {
+      ...this.replayStats,
+      bufferedBalls,
+      capacityPerMatch: RING_BUFFER_CAPACITY,
+    };
+  }
+
+  private getRingBuffer(matchId: string): BallRingBuffer {
+    let buf = this.ringBuffers.get(matchId);
+    if (!buf) {
+      buf = new BallRingBuffer(RING_BUFFER_CAPACITY);
+      this.ringBuffers.set(matchId, buf);
+    }
+    return buf;
+  }
+
   private ensureBusSubscription(matchId: string): void {
     if (this.busUnsubs.has(matchId)) return;
     const unsub = this.bus.subscribe(matchId, (event) => {
@@ -72,6 +98,13 @@ export class MatchWebSocketHub {
   }
 
   private fanOutLocal(matchId: string, event: WsEvent): void {
+    // Keep per-match ring buffer hot even before the first WS client connects
+    if (event.type === 'ball') {
+      this.getRingBuffer(matchId).push(event as BufferedBallEvent);
+    } else if (event.type === 'commentary') {
+      this.getRingBuffer(matchId).patchCommentary(event.seq, event.commentary, event.aiGenerated);
+    }
+
     const sockets = this.matchSockets.get(matchId);
     if (!sockets || sockets.size === 0) return;
 
@@ -141,8 +174,28 @@ export class MatchWebSocketHub {
     ws.on('error', cleanup);
 
     try {
-      // Send missed balls in strictly ascending seq order
-      const missed = await this.db.getBallsSince(matchId, since, 500);
+      // Fast path: serve missed balls straight from the hot RAM ring buffer (0 DB queries!)
+      const ramMissed = this.getRingBuffer(matchId).getSince(since);
+      let missed: BufferedBallEvent[];
+      let replaySource: 'ring-buffer' | 'database';
+
+      if (ramMissed !== null) {
+        missed = ramMissed;
+        replaySource = 'ring-buffer';
+        this.replayStats.ringBufferHits += 1;
+      } else {
+        // Cold buffer or older `since`: fall back cleanly to DB and warm the buffer
+        const dbMissed = await this.db.getBallsSince(matchId, since, 500);
+        const buf = this.getRingBuffer(matchId);
+        missed = dbMissed.map((ball) => {
+          const ev: BufferedBallEvent = { ...ball, type: 'ball' };
+          buf.push(ev);
+          return ev;
+        });
+        replaySource = 'database';
+        this.replayStats.dbFallbacks += 1;
+      }
+
       for (const ball of missed) {
         if (ws.readyState !== WebSocket.OPEN) return;
         if (ball.seq > ws.lastSentSeq) {
@@ -158,6 +211,7 @@ export class MatchWebSocketHub {
           matchId,
           replayedCount: missed.length,
           lastSeq: ws.lastSentSeq,
+          source: replaySource,
         });
       }
 

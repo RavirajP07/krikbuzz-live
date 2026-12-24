@@ -11,6 +11,7 @@ import { buildDemoMatch } from '../src/db/seed.js';
 import { answerFromFacts, moderateChatMessage } from '../src/services/ai.js';
 import { InMemorySlidingWindowLimiter } from '../src/services/rateLimit.js';
 import { hashPassword, signToken, verifyPassword, verifyToken } from '../src/services/auth.js';
+import { BallRingBuffer } from '../src/ws/ringBuffer.js';
 import type { BallRecord } from '../src/types.js';
 
 test('formatOvers counts legal balls only', () => {
@@ -124,4 +125,33 @@ test('Ask the match returns exact stored stats and refuses unanswerable question
 
   const toss = answerFromFacts('Who won the toss today?', sc, balls);
   assert.match(toss.answer, /cannot confirm/i);
+});
+
+test('BallRingBuffer serves contiguous RAM replays and falls back cleanly on eviction', () => {
+  const buf = new BallRingBuffer(3);
+  assert.equal(buf.getSince(0), null); // empty cold buffer -> fallback to DB
+
+  buf.push({ type: 'ball', matchId: 'demo', seq: 1, label: '1' });
+  buf.push({ type: 'ball', matchId: 'demo', seq: 2, label: '4' });
+  buf.push({ type: 'ball', matchId: 'demo', seq: 2, label: 'DUP' }); // ignored duplicate
+  buf.push({ type: 'ball', matchId: 'demo', seq: 3, label: '6' });
+  buf.patchCommentary(2, 'Crisp FOUR through cover!', true);
+
+  assert.equal(buf.size, 3);
+  const from0 = buf.getSince(0);
+  assert.deepEqual(
+    from0?.map((b) => b.seq),
+    [1, 2, 3],
+  );
+  assert.equal(from0?.[1].commentary, 'Crisp FOUR through cover!');
+
+  // Evict seq=1 by pushing seq=4
+  buf.push({ type: 'ball', matchId: 'demo', seq: 4, label: 'W' });
+  assert.equal(buf.minSeq, 2);
+  assert.equal(buf.getSince(0), null); // gap before minSeq -> DB fallback
+  assert.deepEqual(
+    buf.getSince(1)?.map((b) => b.seq),
+    [2, 3, 4],
+  );
+  assert.deepEqual(buf.getSince(4), []); // caught up
 });
