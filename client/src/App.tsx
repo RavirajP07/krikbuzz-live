@@ -7,8 +7,6 @@ import {
   Radio,
   Sparkles,
   Trophy,
-  User,
-  Users,
   Volume2,
   VolumeX,
   WifiOff,
@@ -99,14 +97,12 @@ export default function App() {
     }, 3200);
   }, []);
 
-  // Auto-clear FOUR/SIX/WICKET flash badge after animation completes
   useEffect(() => {
     if (!eventFlash) return;
-    const t = window.setTimeout(() => setEventFlash(null), 2400);
+    const t = window.setTimeout(() => setEventFlash(null), 2200);
     return () => window.clearTimeout(t);
   }, [eventFlash]);
 
-  // Load initial REST state (with offline cache fallback for PWA Bonus)
   const loadInitialState = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -126,15 +122,17 @@ export default function App() {
       setLeaderboard(lbRes.leaderboard);
       setChatMessages(chatRes.messages);
 
-      const cycleBalls = ballsRes.balls.filter((b) => b.cycle === matchRes.match.currentCycle);
-      setBalls(cycleBalls);
+      const initialCycleBalls = ballsRes.balls.filter(
+        (b) => b.cycle === matchRes.match.currentCycle,
+      );
+      setBalls(initialCycleBalls);
       const maxSeq = ballsRes.balls.reduce((m, b) => Math.max(m, b.seq), 0);
       lastSeqRef.current = Math.max(lastSeqRef.current, maxSeq);
 
       saveOfflineSnapshot(MATCH_ID, {
         match: matchRes.match,
         scorecard: matchRes.scorecard,
-        balls: cycleBalls.slice(-40),
+        balls: initialCycleBalls.slice(-40),
         savedAt: new Date().toISOString(),
       });
     } catch {
@@ -145,16 +143,15 @@ export default function App() {
         setBalls(cached.balls);
         lastSeqRef.current = cached.scorecard.lastSeq;
         setWsStatus('offline');
-        showToast('Offline · showing cached scorecard');
+        showToast('Offline — showing last saved scorecard');
       } else {
-        setError('Unable to reach Krikbuzz Live server. Please check your connection and retry.');
+        setError('Unable to reach Krikbuzz Live. Check your connection and retry.');
       }
     } finally {
       setLoading(false);
     }
   }, [showToast]);
 
-  // Load user's own predictions when signed in
   const refreshMyPredictions = useCallback(async () => {
     if (!token) {
       setPredictions([]);
@@ -176,7 +173,6 @@ export default function App() {
     refreshMyPredictions();
   }, [refreshMyPredictions]);
 
-  // Persist offline snapshot whenever scorecard updates
   useEffect(() => {
     if (!match || !scorecard) return;
     saveOfflineSnapshot(MATCH_ID, {
@@ -187,7 +183,6 @@ export default function App() {
     });
   }, [match, scorecard, balls]);
 
-  // Real-time WebSocket connection with automatic reconnect + seq replay
   useEffect(() => {
     let unmounted = false;
     let reconnectTimer: number | undefined;
@@ -249,7 +244,7 @@ export default function App() {
           } else if (type === 'prediction_scored') {
             const over = Number(msg.over);
             const actualRuns = Number(msg.actualRuns);
-            showToast(`Over ${over} scored (${actualRuns} runs) · Leaderboard updated!`);
+            showToast(`Over ${over} scored (${actualRuns} runs)`);
             api.getLeaderboard(MATCH_ID).then((r) => setLeaderboard(r.leaderboard)).catch(() => {});
             refreshMyPredictions();
           } else if (type === 'innings_summary') {
@@ -258,20 +253,19 @@ export default function App() {
               const filtered = prev.filter((s) => !(s.cycle === sum.cycle && s.innings === sum.innings));
               return [...filtered, sum];
             });
-            showToast(`Innings ${sum.innings} AI Summary ready!`);
           } else if (type === 'match_reset') {
             const newCycle = Number(msg.cycle);
             setMatch((prev) => (prev ? { ...prev, currentCycle: newCycle, status: 'live' } : prev));
             setBalls([]);
             setSummaries([]);
             setPredictions([]);
-            showToast(`New match cycle #${newCycle} underway!`);
+            showToast(`Match cycle #${newCycle} started`);
           } else if (type === 'presence') {
             setViewers(Number(msg.viewers ?? 1));
           } else if (type === 'replay_done') {
             const count = Number(msg.replayedCount ?? 0);
             if (since > 0 && count > 0) {
-              showToast(`Reconnected · synced +${count} missed ball${count === 1 ? '' : 's'}`);
+              showToast(`Synced ${count} missed ball${count === 1 ? '' : 's'}`);
             }
           }
         } catch {
@@ -287,9 +281,7 @@ export default function App() {
         reconnectTimer = window.setTimeout(connect, delay);
       };
 
-      ws.onerror = () => {
-        ws.close();
-      };
+      ws.onerror = () => ws.close();
     };
 
     const onOnline = () => {
@@ -315,7 +307,7 @@ export default function App() {
     saveAuth(nextToken, nextUser);
     setToken(nextToken);
     setUser(nextUser);
-    showToast(`Welcome, ${nextUser.name}!`);
+    showToast(`Signed in as ${nextUser.name}`);
   };
 
   const handleLogout = () => {
@@ -326,108 +318,79 @@ export default function App() {
     showToast('Signed out');
   };
 
-  // Always scope UI feeds & analytics strictly to the active match cycle (prevents old-cycle bleed)
-  const activeCycle = scorecard?.cycle ?? match?.currentCycle ?? 1;
-  const cycleBalls = balls.filter((b) => b.cycle === activeCycle);
-
   const handleEnablePush = async () => {
     const res = await subscribeToWicketAlerts(MATCH_ID, token);
     if (res.ok) setPushEnabled(true);
     showToast(res.message);
   };
 
+  const activeCycle = scorecard?.cycle ?? match?.currentCycle ?? 1;
+  const cycleBalls = balls.filter((b) => b.cycle === activeCycle);
+
   return (
-    <div className="min-h-screen bg-[#080D14] text-slate-100 pb-20 lg:pb-8">
-      {/* Top Broadcast Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#080D14]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg" alt="" className="h-8 w-8 rounded-lg" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-[family-name:var(--font-display)] truncate text-base sm:text-lg font-bold tracking-tight text-white">
-                  Krikbuzz <span className="text-emerald-400">Live</span>
-                </h1>
+    <div className="min-h-screen bg-[#F5F4F0] text-[#111315] pb-20 lg:pb-12">
+      {/* Clean editorial masthead */}
+      <header className="sticky top-0 z-30 border-b border-[#111315]/10 bg-[#F5F4F0]/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+          <div className="flex items-baseline gap-3 min-w-0">
+            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-[#111315]">
+              Krikbuzz
+            </h1>
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5158]">
+              {wsStatus === 'offline' ? (
+                <WifiOff className="h-3.5 w-3.5 text-[#B42318]" />
+              ) : (
                 <span
-                  className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                    wsStatus === 'live'
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                      : wsStatus === 'offline'
-                        ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    wsStatus === 'live' ? 'bg-[#B42318]' : 'bg-[#A16207]'
                   }`}
-                >
-                  {wsStatus === 'offline' ? (
-                    <WifiOff className="h-2.5 w-2.5" />
-                  ) : (
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        wsStatus === 'live' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                      }`}
-                    />
-                  )}
-                  {wsStatus}
-                </span>
-              </div>
-            </div>
+                />
+              )}
+              {wsStatus === 'live' ? `Live · ${viewers} watching` : wsStatus}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Viewer Count */}
-            <span
-              className="hidden md:inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-[11px] font-medium text-slate-300 tabular-nums"
-              title="Live viewers connected"
-            >
-              <Users className="h-3.5 w-3.5 text-emerald-400" />
-              {viewers}
-            </span>
-
-            {/* Broadcast Sound FX Toggle */}
             <button
               type="button"
               onClick={() => {
                 setSoundEnabled((v) => {
                   const next = !v;
-                  showToast(next ? 'Broadcast sound effects ON' : 'Sound effects muted');
+                  showToast(next ? 'Sound cues on' : 'Sound cues muted');
                   return next;
                 });
               }}
-              aria-label="Toggle broadcast sound effects"
-              title={soundEnabled ? 'Mute sound effects' : 'Enable 4/6/Wicket sound effects'}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                soundEnabled
-                  ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-white'
-              }`}
+              aria-label="Toggle sound cues"
+              title={soundEnabled ? 'Mute sound cues' : 'Sound cues for 4, 6, wicket'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#4B5158] hover:bg-[#ECEAE3] hover:text-[#111315] transition"
             >
-              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4 text-[#135D3B]" />
+              ) : (
+                <VolumeX className="h-4 w-4" />
+              )}
             </button>
 
-            {/* Wicket Push Alerts (Bonus) */}
             <button
               type="button"
               onClick={handleEnablePush}
-              aria-label="Enable wicket push alerts"
-              title={pushEnabled ? 'Wicket alerts active' : 'Enable wicket push notifications'}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                pushEnabled
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
-              }`}
+              aria-label="Wicket push alerts"
+              title={pushEnabled ? 'Wicket alerts on' : 'Enable wicket alerts'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#4B5158] hover:bg-[#ECEAE3] hover:text-[#111315] transition"
             >
-              {pushEnabled ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+              {pushEnabled ? (
+                <BellRing className="h-4 w-4 text-[#135D3B]" />
+              ) : (
+                <Bell className="h-4 w-4" />
+              )}
             </button>
 
-            {/* Auth Button */}
             {user ? (
-              <div className="flex items-center gap-1.5">
-                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-xs font-medium text-slate-200">
-                  <User className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="max-w-[100px] truncate">{user.name}</span>
+              <div className="flex items-center gap-2 pl-2 border-l border-[#111315]/12">
+                <span className="hidden sm:inline text-xs font-medium text-[#111315] max-w-[110px] truncate">
+                  {user.name}
                   {user.role === 'admin' && (
-                    <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[9px] font-bold uppercase text-amber-300">
-                      Admin
-                    </span>
+                    <span className="ml-1 text-[#135D3B]">(Admin)</span>
                   )}
                 </span>
                 <button
@@ -435,7 +398,7 @@ export default function App() {
                   onClick={handleLogout}
                   aria-label="Sign out"
                   title="Sign out"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#4B5158] hover:bg-[#ECEAE3] hover:text-[#111315]"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
@@ -444,7 +407,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAuthOpen(true)}
-                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                className="rounded-md bg-[#111315] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#272B30] transition"
               >
                 Sign in
               </button>
@@ -453,65 +416,48 @@ export default function App() {
         </div>
       </header>
 
-      {/* Offline Banner */}
       {wsStatus === 'offline' && (
         <div
           role="status"
-          className="border-b border-rose-500/30 bg-rose-950/50 px-4 py-1.5 text-center text-xs text-rose-200"
+          className="border-b border-[#B42318]/20 bg-[#FBEAE8] px-4 py-1.5 text-center text-xs text-[#B42318]"
         >
-          Offline mode · Showing last cached scorecard. Will reconnect automatically.
+          Offline — showing last saved scorecard. Will reconnect automatically.
         </div>
       )}
 
-      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-5 left-1/2 z-40 -translate-x-1/2 rounded-full border border-emerald-500/40 bg-[#0D1A24] px-4 py-2 text-xs font-medium text-emerald-200 shadow-2xl"
+          className="fixed bottom-20 lg:bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#111315] px-4 py-2 text-xs font-medium text-white shadow-lg"
         >
           {toast}
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-3 sm:px-4 pt-4">
+      <main className="mx-auto max-w-6xl px-4 pt-6">
         {error ? (
-          <div className="mx-auto max-w-md rounded-2xl border border-rose-500/30 bg-rose-950/20 p-6 text-center">
-            <p className="text-sm font-semibold text-rose-200">{error}</p>
+          <div className="mx-auto max-w-md py-16 text-center">
+            <p className="text-sm font-medium text-[#B42318]">{error}</p>
             <button
               type="button"
               onClick={loadInitialState}
-              className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950"
+              className="mt-4 rounded-md bg-[#111315] px-4 py-2 text-xs font-medium text-white"
             >
               Retry
             </button>
           </div>
         ) : loading && !scorecard ? (
           <div className="space-y-4">
-            <div className="h-52 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/50" />
-            <div className="h-64 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/50" />
+            <div className="skeleton-shimmer h-44 rounded-lg" />
+            <div className="skeleton-shimmer h-56 rounded-lg" />
           </div>
         ) : match && scorecard ? (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* Left Broadcast Column */}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            {/* Primary editorial column */}
             <div className="space-y-4 lg:col-span-8">
               <Scoreboard match={match} scorecard={scorecard} eventFlash={eventFlash} />
 
-              {/* Animated Live Pitch & Wagon Wheel Shot Projection */}
-              <LiveFieldVisualizer
-                latestBall={cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1] : null}
-                historyBalls={cycleBalls}
-                battingTeam={scorecard.battingTeam}
-                bowlingTeam={scorecard.bowlingTeam}
-                visible={showPitch}
-                onToggle={() => setShowPitch((v) => !v)}
-              />
-
-              {/* Active Partnership Progress Bar */}
-              <ActivePartnershipBar scorecard={scorecard} balls={cycleBalls} />
-
-              {/* Admin Controls (only visible to admin role) */}
               {user?.role === 'admin' && token && (
                 <AdminBar
                   matchId={MATCH_ID}
@@ -521,36 +467,45 @@ export default function App() {
                 />
               )}
 
-              {/* G2: AI Innings Summary */}
+              <LiveFieldVisualizer
+                latestBall={cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1] : null}
+                historyBalls={cycleBalls}
+                battingTeam={scorecard.battingTeam}
+                bowlingTeam={scorecard.bowlingTeam}
+                visible={showPitch}
+                onToggle={() => setShowPitch((v) => !v)}
+              />
+
+              <ActivePartnershipBar scorecard={scorecard} balls={cycleBalls} />
+
               {summaries.length > 0 && <InningsSummaryBanner summaries={summaries} />}
 
-              {/* Desktop Main Tabs */}
-              <div className="hidden lg:flex items-center gap-2 border-b border-slate-800/80 pb-2">
+              {/* Desktop main tabs (underline style, zero pills) */}
+              <div className="hidden lg:flex items-center gap-6 rule-b pt-2 text-sm">
                 <button
                   type="button"
                   onClick={() => setMainTab('live')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  className={`pb-2.5 font-medium transition-colors ${
                     mainTab === 'live'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-400 hover:bg-slate-900 hover:text-white'
+                      ? 'border-b-2 border-[#135D3B] text-[#111315]'
+                      : 'text-[#6C737C] hover:text-[#111315]'
                   }`}
                 >
-                  <Radio className="h-3.5 w-3.5" /> Ball-by-Ball
+                  Ball by ball
                 </button>
                 <button
                   type="button"
                   onClick={() => setMainTab('scorecard')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  className={`pb-2.5 font-medium transition-colors ${
                     mainTab === 'scorecard'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-400 hover:bg-slate-900 hover:text-white'
+                      ? 'border-b-2 border-[#135D3B] text-[#111315]'
+                      : 'text-[#6C737C] hover:text-[#111315]'
                   }`}
                 >
-                  <ClipboardList className="h-3.5 w-3.5" /> Full Scorecard
+                  Scorecard
                 </button>
               </div>
 
-              {/* Desktop Content */}
               <div className="hidden lg:block">
                 {mainTab === 'live' ? (
                   <BallFeed balls={cycleBalls} loading={loading} />
@@ -559,7 +514,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Mobile Active Tab Content */}
               <div className="lg:hidden">
                 {mobileTab === 'live' && <BallFeed balls={cycleBalls} loading={loading} />}
                 {mobileTab === 'scorecard' && (
@@ -590,43 +544,30 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right Interactive Rail (Desktop) */}
-            <aside className="hidden lg:block lg:col-span-4 space-y-3">
-              <div className="sticky top-[4.5rem] space-y-3">
-                <div className="grid grid-cols-3 rounded-xl border border-slate-800 bg-slate-900/70 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setSideTab('predict')}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
-                      sideTab === 'predict'
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Trophy className="h-3.5 w-3.5" /> Predict
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSideTab('chat')}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
-                      sideTab === 'chat'
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" /> Chat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSideTab('ask')}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition ${
-                      sideTab === 'ask'
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" /> Ask AI
-                  </button>
+            {/* Quiet right rail divided by one vertical rule */}
+            <aside className="hidden lg:block lg:col-span-4 lg:border-l lg:border-[#111315]/10 lg:pl-7">
+              <div className="sticky top-[4.75rem] space-y-5">
+                <div className="flex items-center gap-5 rule-b text-sm">
+                  {(
+                    [
+                      { id: 'predict', label: 'Predict' },
+                      { id: 'chat', label: 'Chat' },
+                      { id: 'ask', label: 'Ask' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSideTab(t.id)}
+                      className={`pb-2.5 font-medium transition-colors ${
+                        sideTab === t.id
+                          ? 'border-b-2 border-[#135D3B] text-[#111315]'
+                          : 'text-[#6C737C] hover:text-[#111315]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
 
                 {sideTab === 'predict' && (
@@ -657,10 +598,10 @@ export default function App() {
         ) : null}
       </main>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile bottom nav */}
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-800/90 bg-[#0A1019]/95 backdrop-blur-md lg:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#111315]/12 bg-[#F5F4F0]/95 backdrop-blur-sm lg:hidden"
       >
         <div className="grid grid-cols-5">
           {[
@@ -668,14 +609,14 @@ export default function App() {
             { id: 'scorecard' as MobileTab, label: 'Card', icon: ClipboardList },
             { id: 'predict' as MobileTab, label: 'Predict', icon: Trophy },
             { id: 'chat' as MobileTab, label: 'Chat', icon: MessageSquare },
-            { id: 'ask' as MobileTab, label: 'Ask AI', icon: Sparkles },
+            { id: 'ask' as MobileTab, label: 'Ask', icon: Sparkles },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setMobileTab(id)}
-              className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold transition ${
-                mobileTab === id ? 'text-emerald-400' : 'text-slate-500'
+              className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
+                mobileTab === id ? 'text-[#135D3B]' : 'text-[#6C737C]'
               }`}
             >
               <Icon className="h-4 w-4" />

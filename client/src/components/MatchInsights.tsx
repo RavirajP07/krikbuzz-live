@@ -1,4 +1,3 @@
-import { Activity, Flame, Shield, TrendingUp, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import type { BallItem, InningsScorecard, MatchInfo, MatchScorecard } from '../lib/types';
 
@@ -6,11 +5,6 @@ function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
-/**
- * Transparent logistic win-probability estimator derived strictly from live match state
- * (target, runs remaining, balls remaining, wickets in hand, and run rate vs par/RRR).
- * Returns batting-team win % in [3..97] (or 0/100 when match is complete).
- */
 export function estimateChaseWinProb(
   scorecard: MatchScorecard,
   runs: number,
@@ -31,17 +25,13 @@ export function estimateChaseWinProb(
     const rrr = (runsNeeded * 6) / ballsLeft;
     const crr = legalBalls > 0 ? (runs * 6) / legalBalls : 0;
     const parRrr = 9.0;
-    // Favor batting team when RRR is low & wickets remain; penalize steep RRR & lost wickets
     const z = (parRrr - rrr) * 0.24 + (wktsLeft - 6) * 0.34 + (crr - rrr) * 0.14;
-    const prob = 100 / (1 + Math.exp(-z));
-    return Math.round(clamp(prob, 4, 96));
+    return Math.round(clamp(100 / (1 + Math.exp(-z)), 4, 96));
   }
 
-  // 1st innings: compare current pace against par T6/T20 blitz rate of 9.0 RPO
   const crr = legalBalls > 0 ? (runs * 6) / legalBalls : 9.0;
   const z = (crr - 9.0) * 0.18 + (wktsLeft - 8.2) * 0.28;
-  const prob = 100 / (1 + Math.exp(-z));
-  return Math.round(clamp(prob, 12, 88));
+  return Math.round(clamp(100 / (1 + Math.exp(-z)), 12, 88));
 }
 
 export function WinProbabilityChart({
@@ -65,8 +55,8 @@ export function WinProbabilityChart({
     let inn2Balls = 0;
     let target: number | null = scorecard.target;
 
-    const pts: Array<{ idx: number; teamAProb: number; isWicket: boolean; label: string }> = [
-      { idx: 0, teamAProb: 50, isWicket: false, label: 'Start' },
+    const pts: Array<{ idx: number; teamAProb: number; isWicket: boolean }> = [
+      { idx: 0, teamAProb: 50, isWicket: false },
     ];
 
     ordered.forEach((b, i) => {
@@ -74,8 +64,11 @@ export function WinProbabilityChart({
         inn1Runs += b.totalRuns;
         if (b.isWicket) inn1Wkts += 1;
         if (b.isLegal) inn1Balls += 1;
-        const pTeamA = estimateChaseWinProb(scorecard, inn1Runs, inn1Wkts, inn1Balls, 1, null);
-        pts.push({ idx: i + 1, teamAProb: pTeamA, isWicket: b.isWicket, label: `${b.label} (${b.battingTeam})` });
+        pts.push({
+          idx: i + 1,
+          teamAProb: estimateChaseWinProb(scorecard, inn1Runs, inn1Wkts, inn1Balls, 1, null),
+          isWicket: b.isWicket,
+        });
       } else {
         if (target === null) target = inn1Runs + 1;
         inn2Runs += b.totalRuns;
@@ -86,7 +79,6 @@ export function WinProbabilityChart({
           idx: i + 1,
           teamAProb: 100 - pTeamB,
           isWicket: b.isWicket,
-          label: `${b.label} (${b.battingTeam})`,
         });
       }
     });
@@ -97,8 +89,8 @@ export function WinProbabilityChart({
 
   const currentTeamAProb = series[series.length - 1].teamAProb;
   const currentTeamBProb = 100 - currentTeamAProb;
-  const width = 420;
-  const height = 112;
+  const width = 460;
+  const height = 120;
   const padX = 8;
   const padY = 12;
   const innerW = width - padX * 2;
@@ -113,23 +105,18 @@ export function WinProbabilityChart({
   const areaD = `${lineD} L ${xOf(maxIdx)} ${yOf(0)} L ${xOf(0)} ${yOf(0)} Z`;
 
   return (
-    <div className="stadium-card rounded-xl p-3.5">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-            Live Win Probability
-          </h4>
-        </div>
-        <div className="flex items-center gap-3 text-[11px] font-bold tabular-nums">
-          <span style={{ color: match.teamA.color }}>
+    <div className="panel rounded-lg p-4">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-sm font-semibold text-[#111315]">Win probability</h4>
+        <p className="text-xs tabular-nums text-[#4B5158]">
+          <span className="font-semibold text-[#135D3B]">
             {match.teamA.code} {currentTeamAProb}%
           </span>
-          <span className="text-slate-600">·</span>
-          <span style={{ color: match.teamB.color }}>
+          <span className="mx-1.5 text-[#9AA0A6]">·</span>
+          <span className="font-semibold text-[#A16207]">
             {match.teamB.code} {currentTeamBProb}%
           </span>
-        </div>
+        </p>
       </div>
 
       <svg
@@ -139,36 +126,34 @@ export function WinProbabilityChart({
         aria-label={`Win probability timeline: ${match.teamA.code} ${currentTeamAProb}%, ${match.teamB.code} ${currentTeamBProb}%`}
       >
         <defs>
-          <linearGradient id="wpFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={match.teamA.color} stopOpacity="0.32" />
-            <stop offset="100%" stopColor={match.teamA.color} stopOpacity="0.02" />
+          <linearGradient id="wpFillLight" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#135D3B" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#135D3B" stopOpacity="0.01" />
           </linearGradient>
         </defs>
 
-        {/* 50% coin-flip baseline */}
         <line
           x1={padX}
           x2={width - padX}
           y1={yOf(50)}
           y2={yOf(50)}
-          stroke="rgba(148,163,184,0.28)"
+          stroke="rgba(17,19,21,0.16)"
           strokeDasharray="4 4"
         />
-        <text x={padX + 2} y={yOf(50) - 3} fontSize="8" fill="#64748B">
+        <text x={padX + 2} y={yOf(50) - 4} fontSize="9" fill="#6C737C">
           50%
         </text>
 
-        <path d={areaD} fill="url(#wpFill)" />
+        <path d={areaD} fill="url(#wpFillLight)" />
         <path
           d={lineD}
           fill="none"
-          stroke={match.teamA.color}
+          stroke="#135D3B"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
 
-        {/* Wicket swing markers */}
         {series
           .filter((p) => p.isWicket)
           .map((p) => (
@@ -177,24 +162,23 @@ export function WinProbabilityChart({
               cx={xOf(p.idx)}
               cy={yOf(p.teamAProb)}
               r={3.2}
-              fill="#EF4444"
-              stroke="#0B111C"
+              fill="#B42318"
+              stroke="#FFFFFF"
               strokeWidth="1.2"
             />
           ))}
 
-        {/* Current probability dot */}
         <circle
           cx={xOf(maxIdx)}
           cy={yOf(currentTeamAProb)}
           r={4}
-          fill="#FFFFFF"
-          stroke={match.teamA.color}
-          strokeWidth="2"
+          fill="#135D3B"
+          stroke="#FFFFFF"
+          strokeWidth="1.8"
         />
       </svg>
-      <p className="mt-1 text-[10px] text-slate-500">
-        Computed from live runs, wickets in hand, and run rate vs par/RRR · red dots mark wickets
+      <p className="mt-1 text-xs text-[#6C737C]">
+        Estimated from runs, wickets in hand, and run rate vs par. Red dots mark wickets.
       </p>
     </div>
   );
@@ -213,7 +197,6 @@ export function ActivePartnershipBar({
       .sort((a, b) => a.seq - b.seq);
     if (innBalls.length === 0) return null;
 
-    // Balls since the last wicket (or start of innings)
     let startIdx = 0;
     for (let i = innBalls.length - 1; i >= 0; i--) {
       if (innBalls[i].isWicket) {
@@ -250,29 +233,27 @@ export function ActivePartnershipBar({
   const p1Pct = Math.round((p1Runs / batTotal) * 100);
 
   return (
-    <div className="stadium-card rounded-xl p-3.5">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-slate-300">
-          <Users className="h-3.5 w-3.5 text-sky-400" /> Current Partnership
-        </span>
-        <span className="font-bold text-white tabular-nums">
+    <div className="py-3.5 rule-b">
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-semibold text-[#111315]">Partnership</span>
+        <span className="font-semibold text-[#111315] tabular-nums">
           {data.totalRuns}{' '}
-          <span className="font-normal text-slate-400">({data.legalBalls} balls)</span>
+          <span className="font-normal text-[#6C737C]">({data.legalBalls} balls)</span>
         </span>
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between text-[11px] tabular-nums">
-        <span className="truncate font-medium text-sky-300">
-          {p1 ? `${p1[0]} ${p1[1].runs}(${p1[1].balls})` : '—'}
+      <div className="mt-2 flex items-baseline justify-between text-xs tabular-nums">
+        <span className="truncate font-medium text-[#1D4ED8]">
+          {p1 ? `${p1[0]} ${p1[1].runs} (${p1[1].balls})` : '—'}
         </span>
-        <span className="truncate font-medium text-emerald-300">
-          {p2 ? `${p2[0]} ${p2[1].runs}(${p2[1].balls})` : '—'}
+        <span className="truncate font-medium text-[#135D3B]">
+          {p2 ? `${p2[0]} ${p2[1].runs} (${p2[1].balls})` : '—'}
         </span>
       </div>
-      <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-        <div className="h-full bg-sky-400 transition-all duration-500" style={{ width: `${p1Pct}%` }} />
+      <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[#ECEAE3]">
+        <div className="h-full bg-[#1D4ED8] transition-all duration-500" style={{ width: `${p1Pct}%` }} />
         <div
-          className="h-full bg-emerald-400 transition-all duration-500"
+          className="h-full bg-[#135D3B] transition-all duration-500"
           style={{ width: `${100 - p1Pct}%` }}
         />
       </div>
@@ -300,7 +281,6 @@ export function MatchAnalyticsStrip({
     const boundaryRuns = innings.batters.reduce((s, b) => s + b.fours * 4 + b.sixes * 6, 0);
     const boundaryPct = innings.runs > 0 ? Math.round((boundaryRuns / innings.runs) * 100) : 0;
 
-    // 3 match phases dynamically scaled to match length (e.g. T6 -> 1-2, 3-4, 5-6)
     const phaseSize = Math.max(1, Math.ceil(oversPerInnings / 3));
     const phases = [
       { label: `Overs 1–${phaseSize}`, start: 1, end: phaseSize },
@@ -324,66 +304,50 @@ export function MatchAnalyticsStrip({
   if (!stats) return null;
 
   return (
-    <div className="space-y-3">
-      {/* Pressure & Boundary Metrics */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="stadium-card rounded-xl p-3 text-center">
-          <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            <Shield className="h-3 w-3 text-slate-400" /> Dot Ball %
-          </p>
-          <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-bold text-white tabular-nums">
+    <div className="panel rounded-lg p-4 space-y-4">
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4 tabular-nums">
+        <div>
+          <dt className="text-xs text-[#6C737C]">Dot balls</dt>
+          <dd className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#111315]">
             {stats.dotPct}%
-          </p>
-          <p className="text-[10px] text-slate-500">{stats.dotBalls} dot balls</p>
+          </dd>
+          <dd className="text-xs text-[#6C737C]">{stats.dotBalls} dots</dd>
         </div>
-
-        <div className="stadium-card rounded-xl p-3 text-center">
-          <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            <Flame className="h-3 w-3 text-amber-400" /> Boundary %
-          </p>
-          <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-bold text-amber-300 tabular-nums">
+        <div>
+          <dt className="text-xs text-[#6C737C]">Boundary share</dt>
+          <dd className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#111315]">
             {stats.boundaryPct}%
-          </p>
-          <p className="text-[10px] text-slate-500">{stats.boundaryRuns} runs in 4s/6s</p>
+          </dd>
+          <dd className="text-xs text-[#6C737C]">{stats.boundaryRuns} runs</dd>
         </div>
-
-        <div className="stadium-card rounded-xl p-3 text-center">
-          <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            <Activity className="h-3 w-3 text-sky-400" /> Proj @ RR
-          </p>
-          <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-bold text-sky-300 tabular-nums">
+        <div>
+          <dt className="text-xs text-[#6C737C]">Projected (CRR)</dt>
+          <dd className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#111315]">
             {innings.legalBalls > 0 ? Math.round(innings.runRate * oversPerInnings) : '—'}
-          </p>
-          <p className="text-[10px] text-slate-500">at {innings.runRate.toFixed(1)} rpo</p>
+          </dd>
+          <dd className="text-xs text-[#6C737C]">at {innings.runRate.toFixed(1)} rpo</dd>
         </div>
-
-        <div className="stadium-card rounded-xl p-3 text-center">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Proj @ 12 RR
-          </p>
-          <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-bold text-emerald-300 tabular-nums">
+        <div>
+          <dt className="text-xs text-[#6C737C]">At 12 rpo</dt>
+          <dd className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#111315]">
             {oversPerInnings * 12}
-          </p>
-          <p className="text-[10px] text-slate-500">blitz benchmark</p>
+          </dd>
+          <dd className="text-xs text-[#6C737C]">par blitz</dd>
         </div>
-      </div>
+      </dl>
 
-      {/* Phase-by-Phase Breakdown */}
-      <div className="stadium-card rounded-xl p-3.5">
-        <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-300">
-          Phase-by-Phase ({innings.battingTeam})
+      <div className="pt-3 rule-t">
+        <h4 className="mb-2 text-xs font-semibold text-[#4B5158]">
+          By phase ({innings.battingTeam})
         </h4>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-4 tabular-nums">
           {stats.phases.map((p) => (
-            <div
-              key={p.label}
-              className="rounded-lg border border-slate-800/80 bg-slate-900/60 px-2.5 py-2 text-center"
-            >
-              <p className="text-[10px] font-medium text-slate-400 truncate">{p.label}</p>
-              <p className="mt-0.5 text-sm font-bold text-white tabular-nums">
+            <div key={p.label}>
+              <p className="text-xs text-[#6C737C]">{p.label}</p>
+              <p className="text-base font-semibold text-[#111315]">
                 {p.runs}/{p.wickets}
               </p>
-              <p className="text-[10px] text-slate-500 tabular-nums">{p.balls} legal balls</p>
+              <p className="text-xs text-[#6C737C]">{p.balls} legal balls</p>
             </div>
           ))}
         </div>

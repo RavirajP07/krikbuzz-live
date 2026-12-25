@@ -16,25 +16,10 @@ function OverManhattanChart({ innings }: { innings: InningsScorecard }) {
   const barSlot = width / Math.max(6, innings.overSummaries.length);
 
   return (
-    <div className="stadium-card rounded-xl p-3.5">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-          Runs Per Over
-        </h4>
-        <div className="flex items-center gap-2.5 text-[10px] text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-sm bg-emerald-400" /> 0–5
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-sm bg-sky-400" /> 6–10
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-sm bg-amber-400" /> 11+
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-rose-500" /> W
-          </span>
-        </div>
+    <div className="panel rounded-lg p-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h4 className="text-sm font-semibold text-[#111315]">Runs per over</h4>
+        <span className="text-xs text-[#6C737C]">Red dot marks wicket</span>
       </div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
@@ -42,21 +27,6 @@ function OverManhattanChart({ innings }: { innings: InningsScorecard }) {
         role="img"
         aria-label={`Runs per over chart for innings ${innings.innings}`}
       >
-        <defs>
-          <linearGradient id="barLow" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#34D399" />
-            <stop offset="100%" stopColor="#059669" stopOpacity="0.65" />
-          </linearGradient>
-          <linearGradient id="barMid" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#0284C7" stopOpacity="0.65" />
-          </linearGradient>
-          <linearGradient id="barHigh" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FBBF24" />
-            <stop offset="100%" stopColor="#D97706" stopOpacity="0.7" />
-          </linearGradient>
-        </defs>
-
         {[0.25, 0.5, 0.75, 1].map((frac) => {
           const y = height - 26 - frac * (height - 50);
           return (
@@ -66,7 +36,7 @@ function OverManhattanChart({ innings }: { innings: InningsScorecard }) {
               x2={width}
               y1={y}
               y2={y}
-              stroke="rgba(148,163,184,0.12)"
+              stroke="rgba(17,19,21,0.08)"
               strokeDasharray="3 4"
             />
           );
@@ -77,19 +47,18 @@ function OverManhattanChart({ innings }: { innings: InningsScorecard }) {
           const x = i * barSlot + (barSlot - barW) / 2;
           const barH = Math.max(5, (ov.runs / maxRuns) * (height - 50));
           const y = height - 26 - barH;
-          const fill =
-            ov.runs >= 11 ? 'url(#barHigh)' : ov.runs >= 6 ? 'url(#barMid)' : 'url(#barLow)';
+          const fill = ov.runs >= 11 ? '#A16207' : ov.runs >= 6 ? '#1D4ED8' : '#135D3B';
 
           return (
             <g key={ov.over}>
-              <rect x={x} y={y} width={barW} height={barH} rx={6} fill={fill} />
+              <rect x={x} y={y} width={barW} height={barH} rx={3} fill={fill} fillOpacity={0.88} />
               <text
                 x={x + barW / 2}
                 y={y - 6}
                 textAnchor="middle"
-                fill="#F1F5F9"
+                fill="#111315"
                 fontSize="10.5"
-                fontWeight="700"
+                fontWeight="600"
               >
                 {ov.runs}
               </text>
@@ -98,19 +67,11 @@ function OverManhattanChart({ innings }: { innings: InningsScorecard }) {
                   key={wi}
                   cx={x + barW / 2 + (wi - (ov.wickets - 1) / 2) * 9}
                   cy={Math.max(8, y - 18)}
-                  r={3.8}
-                  fill="#EF4444"
-                  stroke="#0B111C"
-                  strokeWidth="1.2"
+                  r={3.5}
+                  fill="#B42318"
                 />
               ))}
-              <text
-                x={x + barW / 2}
-                y={height - 8}
-                textAnchor="middle"
-                fill="#94A3B8"
-                fontSize="10"
-              >
+              <text x={x + barW / 2} y={height - 8} textAnchor="middle" fill="#6C737C" fontSize="10">
                 Ov {ov.over}
               </text>
             </g>
@@ -139,15 +100,11 @@ function CumulativeWormChart({ scorecard }: { scorecard: MatchScorecard }) {
   const p1 = toPoints(inn1);
   const p2 = inn2 ? toPoints(inn2) : [];
   const maxOver = Math.max(scorecard.oversPerInnings, ...p1.map((p) => p.over));
-  const maxRuns = Math.max(
-    20,
-    ...p1.map((p) => p.runs),
-    ...p2.map((p) => p.runs),
-  );
+  const maxRuns = Math.max(20, ...p1.map((p) => p.runs), ...p2.map((p) => p.runs));
 
   const width = 420;
   const height = 148;
-  const padX = 26;
+  const padX = 28;
   const padTop = 14;
   const padBottom = 26;
   const innerW = width - padX * 2;
@@ -159,18 +116,16 @@ function CumulativeWormChart({ scorecard }: { scorecard: MatchScorecard }) {
     pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOf(p.over)} ${yOf(p.runs)}`).join(' ');
 
   return (
-    <div className="stadium-card rounded-xl p-3.5">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-          Cumulative Run Worm
-        </h4>
-        <div className="flex items-center gap-3 text-[10px]">
-          <span className="inline-flex items-center gap-1 text-sky-300">
-            <span className="h-0.5 w-3 bg-sky-400" /> {inn1.battingTeam}
+    <div className="panel rounded-lg p-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h4 className="text-sm font-semibold text-[#111315]">Run worm</h4>
+        <div className="flex items-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-[#135D3B] font-medium">
+            <span className="h-0.5 w-3 bg-[#135D3B]" /> {inn1.battingTeam}
           </span>
           {inn2 && (
-            <span className="inline-flex items-center gap-1 text-amber-300">
-              <span className="h-0.5 w-3 bg-amber-400" /> {inn2.battingTeam}
+            <span className="inline-flex items-center gap-1.5 text-[#A16207] font-medium">
+              <span className="h-0.5 w-3 bg-[#A16207]" /> {inn2.battingTeam}
             </span>
           )}
         </div>
@@ -180,7 +135,7 @@ function CumulativeWormChart({ scorecard }: { scorecard: MatchScorecard }) {
         viewBox={`0 0 ${width} ${height}`}
         className="h-36 w-full"
         role="img"
-        aria-label="Cumulative run comparison worm chart"
+        aria-label="Cumulative run comparison chart"
       >
         {[0, 0.5, 1].map((frac) => {
           const val = Math.round(maxRuns * frac);
@@ -192,10 +147,10 @@ function CumulativeWormChart({ scorecard }: { scorecard: MatchScorecard }) {
                 x2={width - padX}
                 y1={y}
                 y2={y}
-                stroke="rgba(148,163,184,0.12)"
+                stroke="rgba(17,19,21,0.08)"
                 strokeDasharray="3 4"
               />
-              <text x={padX - 6} y={y + 3} textAnchor="end" fill="#64748B" fontSize="9">
+              <text x={padX - 6} y={y + 3} textAnchor="end" fill="#6C737C" fontSize="9.5">
                 {val}
               </text>
             </g>
@@ -203,44 +158,35 @@ function CumulativeWormChart({ scorecard }: { scorecard: MatchScorecard }) {
         })}
 
         {Array.from({ length: maxOver + 1 }).map((_, ov) => (
-          <text
-            key={ov}
-            x={xOf(ov)}
-            y={height - 8}
-            textAnchor="middle"
-            fill="#94A3B8"
-            fontSize="9.5"
-          >
+          <text key={ov} x={xOf(ov)} y={height - 8} textAnchor="middle" fill="#6C737C" fontSize="9.5">
             {ov}
           </text>
         ))}
 
-        {/* Innings 1 line */}
-        <path d={pathOf(p1)} fill="none" stroke="#38BDF8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={pathOf(p1)} fill="none" stroke="#135D3B" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         {p1.slice(1).map((p) => (
           <circle
             key={`p1-${p.over}`}
             cx={xOf(p.over)}
             cy={yOf(p.runs)}
-            r={p.wickets > 0 ? 4 : 2.6}
-            fill={p.wickets > 0 ? '#EF4444' : '#38BDF8'}
-            stroke="#0B111C"
+            r={p.wickets > 0 ? 3.8 : 2.5}
+            fill={p.wickets > 0 ? '#B42318' : '#135D3B'}
+            stroke="#FFFFFF"
             strokeWidth="1.2"
           />
         ))}
 
-        {/* Innings 2 line */}
         {p2.length > 1 && (
           <>
-            <path d={pathOf(p2)} fill="none" stroke="#FBBF24" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={pathOf(p2)} fill="none" stroke="#A16207" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
             {p2.slice(1).map((p) => (
               <circle
                 key={`p2-${p.over}`}
                 cx={xOf(p.over)}
                 cy={yOf(p.runs)}
-                r={p.wickets > 0 ? 4 : 2.6}
-                fill={p.wickets > 0 ? '#EF4444' : '#FBBF24'}
-                stroke="#0B111C"
+                r={p.wickets > 0 ? 3.8 : 2.5}
+                fill={p.wickets > 0 ? '#B42318' : '#A16207'}
+                stroke="#FFFFFF"
                 strokeWidth="1.2"
               />
             ))}
@@ -259,28 +205,26 @@ function RunBreakdownBar({ innings }: { innings: InningsScorecard }) {
   const runningRuns = Math.max(0, innings.runs - foursRuns - sixesRuns - extraRuns);
 
   const segments = [
-    { label: '1s/2s/3s', runs: runningRuns, color: '#10B981' },
-    { label: 'Fours', runs: foursRuns, color: '#38BDF8' },
-    { label: 'Sixes', runs: sixesRuns, color: '#FBBF24' },
-    { label: 'Extras', runs: extraRuns, color: '#A855F7' },
+    { label: 'Running', runs: runningRuns, color: '#135D3B' },
+    { label: 'Fours', runs: foursRuns, color: '#1D4ED8' },
+    { label: 'Sixes', runs: sixesRuns, color: '#A16207' },
+    { label: 'Extras', runs: extraRuns, color: '#6B21A8' },
   ];
 
   return (
-    <div className="stadium-card rounded-xl p-3.5">
-      <div className="mb-2 flex items-center justify-between">
-        <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-          Scoring Breakdown ({innings.battingTeam})
+    <div className="panel rounded-lg p-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h4 className="text-sm font-semibold text-[#111315]">
+          Scoring breakdown ({innings.battingTeam})
         </h4>
-        <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-          {innings.runs} total runs
-        </span>
+        <span className="text-xs text-[#6C737C] tabular-nums">{innings.runs} total runs</span>
       </div>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#ECEAE3]">
         {segments.map((seg) =>
           seg.runs > 0 ? (
             <div
               key={seg.label}
-              title={`${seg.label}: ${seg.runs} runs (${Math.round((seg.runs / innings.runs) * 100)}%)`}
+              title={`${seg.label}: ${seg.runs}`}
               style={{
                 width: `${(seg.runs / innings.runs) * 100}%`,
                 backgroundColor: seg.color,
@@ -290,15 +234,13 @@ function RunBreakdownBar({ innings }: { innings: InningsScorecard }) {
           ) : null,
         )}
       </div>
-      <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-xs tabular-nums">
         {segments.map((seg) => (
-          <div key={seg.label} className="flex items-center justify-between rounded-lg bg-slate-900/60 px-2.5 py-1.5">
-            <span className="inline-flex items-center gap-1.5 text-slate-400">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: seg.color }} />
-              {seg.label}
-            </span>
-            <span className="font-bold text-slate-100 tabular-nums">{seg.runs}</span>
-          </div>
+          <span key={seg.label} className="inline-flex items-center gap-1.5 text-[#4B5158]">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: seg.color }} />
+            <span>{seg.label}</span>
+            <strong className="text-[#111315]">{seg.runs}</strong>
+          </span>
         ))}
       </div>
     </div>
@@ -316,16 +258,16 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
   return (
     <div className="space-y-4">
       {scorecard.innings2 && (
-        <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900/80 p-1">
+        <div className="flex items-center gap-5 rule-b text-sm">
           {[scorecard.innings1, scorecard.innings2].map((inn) => (
             <button
               key={inn.innings}
               type="button"
               onClick={() => setSelectedInnings(inn.innings)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`pb-2 font-medium transition-colors tabular-nums ${
                 activeInn.innings === inn.innings
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'border-b-2 border-[#135D3B] text-[#111315]'
+                  : 'text-[#6C737C] hover:text-[#111315]'
               }`}
             >
               {inn.battingTeam} {inn.runs}/{inn.wickets} ({inn.overs})
@@ -334,41 +276,24 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
         </div>
       )}
 
-      {/* Win Probability Timeline */}
-      <WinProbabilityChart match={match} scorecard={scorecard} balls={balls} />
-
-      {/* Analytics Charts Grid */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <OverManhattanChart innings={activeInn} />
-        <CumulativeWormChart scorecard={scorecard} />
-      </div>
-
-      {/* Pressure, Boundary %, Projection Ladder & Match Phases */}
-      <MatchAnalyticsStrip
-        innings={activeInn}
-        balls={balls}
-        oversPerInnings={match.oversPerInnings}
-      />
-
-      <RunBreakdownBar innings={activeInn} />
-
       {/* Batting Table */}
-      <div className="stadium-card overflow-hidden rounded-xl">
-        <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-            Batting · {activeInn.battingTeam}
+      <div className="panel overflow-hidden rounded-lg">
+        <div className="flex items-baseline justify-between px-4 py-3 rule-b">
+          <h3 className="text-sm font-semibold text-[#111315]">
+            {activeInn.battingTeam} batting
           </h3>
-          <span className="text-xs font-bold text-emerald-300 tabular-nums">
-            {activeInn.runs}/{activeInn.wickets} ({activeInn.overs} ov)
+          <span className="text-sm font-semibold text-[#111315] tabular-nums">
+            {activeInn.runs}/{activeInn.wickets}{' '}
+            <span className="font-normal text-[#6C737C]">({activeInn.overs} ov)</span>
           </span>
         </div>
 
         {activeInn.batters.length === 0 ? (
-          <p className="p-4 text-xs text-slate-500">No batting entries yet.</p>
+          <p className="p-4 text-sm text-[#6C737C]">No batting entries yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/70 text-[10px] uppercase tracking-wider text-slate-400">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F5F4F0] text-xs font-medium text-[#6C737C]">
                 <tr>
                   <th className="px-4 py-2">Batter</th>
                   <th className="px-2 py-2 text-right">R</th>
@@ -378,28 +303,25 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
                   <th className="px-4 py-2 text-right">SR</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[#111315]/8">
                 {activeInn.batters.map((b) => (
-                  <tr key={b.name} className="hover:bg-slate-800/35 transition-colors">
+                  <tr key={b.name}>
                     <td className="px-4 py-2.5">
-                      <p className={`font-medium ${b.out ? 'text-slate-300' : 'text-white'}`}>
-                        {b.name} {!b.out && <span className="text-emerald-400">*</span>}
+                      <p className={`font-medium ${b.out ? 'text-[#4B5158]' : 'text-[#111315]'}`}>
+                        {b.name}
+                        {!b.out ? '*' : ''}
                       </p>
-                      <p className="text-[10px] text-slate-500">
+                      <p className="text-xs text-[#6C737C]">
                         {b.out ? b.dismissal : 'not out'}
                       </p>
                     </td>
-                    <td className="px-2 py-2.5 text-right font-bold text-white tabular-nums">
+                    <td className="px-2 py-2.5 text-right font-semibold text-[#111315] tabular-nums">
                       {b.runs}
                     </td>
-                    <td className="px-2 py-2.5 text-right text-slate-400 tabular-nums">{b.balls}</td>
-                    <td className="px-2 py-2.5 text-right text-sky-300/90 tabular-nums">
-                      {b.fours}
-                    </td>
-                    <td className="px-2 py-2.5 text-right text-amber-300/90 tabular-nums">
-                      {b.sixes}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-slate-300 tabular-nums">
+                    <td className="px-2 py-2.5 text-right text-[#4B5158] tabular-nums">{b.balls}</td>
+                    <td className="px-2 py-2.5 text-right text-[#4B5158] tabular-nums">{b.fours}</td>
+                    <td className="px-2 py-2.5 text-right text-[#4B5158] tabular-nums">{b.sixes}</td>
+                    <td className="px-4 py-2.5 text-right text-[#4B5158] tabular-nums">
                       {b.strikeRate.toFixed(1)}
                     </td>
                   </tr>
@@ -409,29 +331,29 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 bg-slate-900/50 px-4 py-2 text-[11px] text-slate-400 tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-2 rule-t bg-[#F5F4F0]/70 px-4 py-2 text-xs text-[#4B5158] tabular-nums">
           <span>
-            Extras: <strong className="text-slate-200">{activeInn.extras.total}</strong> (w{' '}
+            Extras: <strong className="text-[#111315]">{activeInn.extras.total}</strong> (w{' '}
             {activeInn.extras.wides}, nb {activeInn.extras.noballs}, b {activeInn.extras.byes}, lb{' '}
             {activeInn.extras.legbyes})
           </span>
-          <span>RR {activeInn.runRate.toFixed(2)}</span>
+          <span>Run rate {activeInn.runRate.toFixed(2)}</span>
         </div>
       </div>
 
       {/* Bowling Table */}
-      <div className="stadium-card overflow-hidden rounded-xl">
-        <div className="border-b border-slate-800/80 px-4 py-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-            Bowling · {activeInn.bowlingTeam}
+      <div className="panel overflow-hidden rounded-lg">
+        <div className="px-4 py-3 rule-b">
+          <h3 className="text-sm font-semibold text-[#111315]">
+            {activeInn.bowlingTeam} bowling
           </h3>
         </div>
         {activeInn.bowlers.length === 0 ? (
-          <p className="p-4 text-xs text-slate-500">No bowling entries yet.</p>
+          <p className="p-4 text-sm text-[#6C737C]">No bowling entries yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/70 text-[10px] uppercase tracking-wider text-slate-400">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F5F4F0] text-xs font-medium text-[#6C737C]">
                 <tr>
                   <th className="px-4 py-2">Bowler</th>
                   <th className="px-2 py-2 text-right">O</th>
@@ -440,20 +362,16 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
                   <th className="px-4 py-2 text-right">Econ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[#111315]/8">
                 {activeInn.bowlers.map((bw) => (
-                  <tr key={bw.name} className="hover:bg-slate-800/35 transition-colors">
-                    <td className="px-4 py-2.5 font-medium text-slate-200">{bw.name}</td>
-                    <td className="px-2 py-2.5 text-right text-slate-300 tabular-nums">
-                      {bw.overs}
-                    </td>
-                    <td className="px-2 py-2.5 text-right text-slate-300 tabular-nums">
-                      {bw.runs}
-                    </td>
-                    <td className="px-2 py-2.5 text-right font-bold text-amber-300 tabular-nums">
+                  <tr key={bw.name}>
+                    <td className="px-4 py-2.5 font-medium text-[#111315]">{bw.name}</td>
+                    <td className="px-2 py-2.5 text-right text-[#4B5158] tabular-nums">{bw.overs}</td>
+                    <td className="px-2 py-2.5 text-right text-[#4B5158] tabular-nums">{bw.runs}</td>
+                    <td className="px-2 py-2.5 text-right font-semibold text-[#111315] tabular-nums">
                       {bw.wickets}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-slate-300 tabular-nums">
+                    <td className="px-4 py-2.5 text-right text-[#4B5158] tabular-nums">
                       {bw.economy.toFixed(2)}
                     </td>
                   </tr>
@@ -464,31 +382,37 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
         )}
       </div>
 
-      {/* Fall of Wickets */}
+      {/* Fall of wickets */}
       {activeInn.fallOfWickets.length > 0 && (
-        <div className="stadium-card rounded-xl p-4">
-          <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-200">
-            Fall of Wickets
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {activeInn.fallOfWickets.map((f) => (
-              <span
-                key={f.wicket}
-                className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-200 tabular-nums"
-              >
-                <strong>
-                  {f.runs}/{f.wicket}
-                </strong>{' '}
-                {f.batter} ({f.overs})
-              </span>
-            ))}
-          </div>
+        <div className="panel rounded-lg p-4">
+          <h3 className="mb-2 text-sm font-semibold text-[#111315]">Fall of wickets</h3>
+          <p className="text-xs leading-relaxed text-[#4B5158] tabular-nums">
+            {activeInn.fallOfWickets
+              .map((f) => `${f.runs}-${f.wicket} (${f.batter}, ${f.overs})`)
+              .join(' · ')}
+          </p>
         </div>
       )}
 
-      {/* Playing XI Squads */}
+      {/* Charts & Analytics */}
+      <WinProbabilityChart match={match} scorecard={scorecard} balls={balls} />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <OverManhattanChart innings={activeInn} />
+        <CumulativeWormChart scorecard={scorecard} />
+      </div>
+
+      <MatchAnalyticsStrip
+        innings={activeInn}
+        balls={balls}
+        oversPerInnings={match.oversPerInnings}
+      />
+
+      <RunBreakdownBar innings={activeInn} />
+
+      {/* Playing XI */}
       {(teamAHasPlayers || teamBHasPlayers) && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {[match.teamA, match.teamB].map((team) => {
             const battedMap = new Map(
               [...scorecard.innings1.batters, ...(scorecard.innings2?.batters ?? [])].map((b) => [
@@ -497,45 +421,36 @@ export function ScorecardView({ match, scorecard, balls }: ScorecardViewProps) {
               ]),
             );
             return (
-              <div key={team.code} className="stadium-card rounded-xl p-4">
-                <div className="mb-2.5 flex items-center gap-2">
-                  <span
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[9px] font-black text-slate-950"
-                    style={{ backgroundColor: team.color }}
-                  >
-                    {team.code.slice(0, 2)}
-                  </span>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                    {team.name} · Playing XI
-                  </h3>
-                </div>
-                <ul className="space-y-1 text-xs">
+              <div key={team.code} className="panel rounded-lg p-4">
+                <h3 className="mb-2.5 text-sm font-semibold text-[#111315]">
+                  {team.name} XI
+                </h3>
+                <ul className="divide-y divide-[#111315]/8 text-sm">
                   {(team.players ?? []).map((p, idx) => {
                     const stat = battedMap.get(p.name);
                     return (
-                      <li
-                        key={p.id}
-                        className="flex items-center justify-between rounded-lg bg-slate-900/45 px-2.5 py-1.5"
-                      >
-                        <span className="truncate text-slate-200">
-                          <span className="mr-1.5 text-[10px] text-slate-500 tabular-nums">
+                      <li key={p.id} className="flex items-baseline justify-between py-1.5">
+                        <span className="truncate text-[#111315]">
+                          <span className="mr-2 text-xs text-[#6C737C] tabular-nums">
                             {idx + 1}.
                           </span>
                           {p.name}
-                          <span className="ml-1.5 text-[9px] uppercase text-slate-500">
-                            {p.role === 'keeper' ? 'WK' : p.role === 'allrounder' ? 'AR' : p.role === 'bowler' ? 'BWL' : 'BAT'}
+                          <span className="ml-1.5 text-xs text-[#6C737C]">
+                            {p.role === 'keeper'
+                              ? 'wk'
+                              : p.role === 'allrounder'
+                                ? 'ar'
+                                : p.role === 'bowler'
+                                  ? 'bowl'
+                                  : 'bat'}
                           </span>
                         </span>
                         {stat ? (
-                          <span
-                            className={`text-[10px] font-semibold tabular-nums ${
-                              stat.out ? 'text-slate-400' : 'text-emerald-300'
-                            }`}
-                          >
-                            {stat.runs}({stat.balls}){!stat.out ? '*' : ''}
+                          <span className="text-xs font-medium tabular-nums text-[#4B5158]">
+                            {stat.runs} ({stat.balls}){!stat.out ? '*' : ''}
                           </span>
                         ) : (
-                          <span className="text-[10px] text-slate-600">—</span>
+                          <span className="text-xs text-[#9AA0A6]">—</span>
                         )}
                       </li>
                     );

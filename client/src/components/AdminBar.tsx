@@ -1,4 +1,3 @@
-import { Pause, Play, RotateCcw, Shield, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../lib/api';
 
@@ -31,25 +30,23 @@ export function AdminBar({ matchId, token, paused, onPausedChange }: AdminBarPro
   return (
     <div
       aria-label="Admin simulator controls"
-      className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-[#111315]/15 bg-[#ECEAE3] px-3 py-2 text-xs"
     >
-      <span className="mr-1 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-        <Shield className="h-3.5 w-3.5" /> Admin
-      </span>
+      <span className="mr-1 font-semibold text-[#111315]">Admin</span>
 
       <button
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: 'ball' })}
-        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+        className="rounded-md bg-[#135D3B] px-2.5 py-1 font-medium text-white hover:bg-[#0E462C] disabled:opacity-50"
       >
-        <Zap className="h-3 w-3" /> Bowl
+        Next ball
       </button>
       <button
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: 'ball', outcome: { runsOffBat: 4 } })}
-        className="rounded-lg bg-sky-500/20 px-2 py-1 text-[11px] font-semibold text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 disabled:opacity-50"
+        className="rounded-md border border-[#111315]/15 bg-white px-2.5 py-1 font-medium text-[#1D4ED8] hover:bg-[#F5F4F0] disabled:opacity-50"
       >
         4
       </button>
@@ -57,7 +54,7 @@ export function AdminBar({ matchId, token, paused, onPausedChange }: AdminBarPro
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: 'ball', outcome: { runsOffBat: 6 } })}
-        className="rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-semibold text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50"
+        className="rounded-md border border-[#111315]/15 bg-white px-2.5 py-1 font-medium text-[#A16207] hover:bg-[#F5F4F0] disabled:opacity-50"
       >
         6
       </button>
@@ -65,34 +62,33 @@ export function AdminBar({ matchId, token, paused, onPausedChange }: AdminBarPro
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: 'ball', outcome: { isWicket: true, wicketType: 'bowled' } })}
-        className="rounded-lg bg-rose-500/20 px-2 py-1 text-[11px] font-semibold text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 disabled:opacity-50"
+        className="rounded-md border border-[#111315]/15 bg-white px-2.5 py-1 font-medium text-[#B42318] hover:bg-[#F5F4F0] disabled:opacity-50"
       >
-        W
+        Wicket
       </button>
       <button
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: 'ball', outcome: { extraType: 'wide', extraRuns: 1 } })}
-        className="rounded-lg bg-purple-500/20 px-2 py-1 text-[11px] font-semibold text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 disabled:opacity-50"
+        className="rounded-md border border-[#111315]/15 bg-white px-2.5 py-1 font-medium text-[#6B21A8] hover:bg-[#F5F4F0] disabled:opacity-50"
       >
-        WD
+        Wide
       </button>
       <button
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: paused ? 'resume' : 'pause' })}
-        className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+        className="rounded-md border border-[#111315]/15 bg-white px-2.5 py-1 font-medium text-[#111315] hover:bg-[#F5F4F0] disabled:opacity-50"
       >
-        {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
         {paused ? 'Resume' : 'Pause'}
       </button>
       <button
         type="button"
         disabled={busy}
         onClick={() => trigger({ action: 'reset' })}
-        className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-700 disabled:opacity-50"
+        className="rounded-md border border-[#111315]/15 bg-white px-2.5 py-1 font-medium text-[#4B5158] hover:text-[#111315] disabled:opacity-50"
       >
-        <RotateCcw className="h-3 w-3" /> Reset
+        Reset
       </button>
     </div>
   );
