@@ -226,7 +226,7 @@ export function AskPanel({ matchId, token }: AskPanelProps) {
           type="submit"
           disabled={loading}
           aria-label="Submit question"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#111315] text-white transition hover:bg-[#272B30] disabled:opacity-50"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0F4C35] text-white transition hover:bg-[#0B3B29] disabled:opacity-50"
         >
           <Send className="h-4 w-4" />
         </button>

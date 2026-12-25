@@ -6,23 +6,24 @@
 }
 
 :root {
-  --bg: #f5f4f0;
+  --bg: #f2f4f3;
   --surface: #ffffff;
-  --surface-quiet: #eceae3;
-  --ink: #111315;
-  --ink-2: #4b5158;
-  --ink-3: #6c737c;
-  --rule: rgba(17, 19, 21, 0.11);
-  --rule-strong: rgba(17, 19, 21, 0.22);
-  --pitch: #135d3b;
-  --pitch-soft: #e6f0eb;
-  --leather: #b42318;
-  --leather-soft: #fbeae8;
+  --surface-quiet: #e8ecea;
+  --ink: #11181c;
+  --ink-2: #43504a;
+  --ink-3: #64716b;
+  --rule: rgba(15, 76, 53, 0.12);
+  --rule-strong: rgba(15, 76, 53, 0.24);
+  --pitch: #0f4c35;
+  --pitch-bright: #157347;
+  --pitch-soft: #e2f2ea;
+  --leather: #c81e1e;
+  --leather-soft: #fdeaea;
   --four: #1d4ed8;
-  --four-soft: #e8eefc;
-  --six: #a16207;
-  --six-soft: #f7f0db;
-  --extra: #6b21a8;
+  --four-soft: #e5edff;
+  --six: #d97706;
+  --six-soft: #fef3dc;
+  --extra: #7e22ce;
 }
 
 @layer base {

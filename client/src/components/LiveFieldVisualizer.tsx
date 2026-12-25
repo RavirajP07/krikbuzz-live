@@ -213,26 +213,42 @@ function WagonWheelSvg({
           role="img"
           aria-label="Wagon wheel shot map"
         >
-          {/* Classic flat broadcast turf */}
-          <circle cx={CX} cy={CY} r={R} fill="#E6EFEA" stroke="#135D3B" strokeOpacity="0.4" strokeWidth="1.5" />
-          <circle cx={CX} cy={CY} r={R * 0.7} fill="none" stroke="#135D3B" strokeOpacity="0.14" strokeWidth="1" />
-          <circle cx={CX} cy={CY} r={R * 0.44} fill="none" stroke="#135D3B" strokeOpacity="0.32" strokeWidth="1" strokeDasharray="4 4" />
-          <line x1={CX} y1={CY - R} x2={CX} y2={CY + R} stroke="#135D3B" strokeOpacity="0.1" strokeWidth="1" />
-          <line x1={CX - R} y1={CY} x2={CX + R} y2={CY} stroke="#135D3B" strokeOpacity="0.1" strokeWidth="1" />
+          {/* Classic rich mowed-turf stadium oval */}
+          <defs>
+            <radialGradient id="cricketTurf" cx="50%" cy="50%" r="54%">
+              <stop offset="0%" stopColor="#1E7B48" />
+              <stop offset="65%" stopColor="#16653A" />
+              <stop offset="100%" stopColor="#104C2B" />
+            </radialGradient>
+            <clipPath id="ovalClip">
+              <circle cx={CX} cy={CY} r={R} />
+            </clipPath>
+          </defs>
+          <circle cx={CX} cy={CY} r={R} fill="url(#cricketTurf)" stroke="#FFFFFF" strokeWidth="2.5" />
+          <g clipPath="url(#ovalClip)">
+            {[-90, -45, 0, 45, 90].map((off) => (
+              <rect key={off} x={CX + off - 11} y={CY - R} width={22} height={R * 2} fill="rgba(255,255,255,0.045)" />
+            ))}
+          </g>
+          <circle cx={CX} cy={CY} r={R + 1.5} fill="none" stroke="#0F4C35" strokeOpacity="0.35" strokeWidth="1" />
+          <circle cx={CX} cy={CY} r={R * 0.7} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
+          <circle cx={CX} cy={CY} r={R * 0.44} fill="none" stroke="rgba(255,255,255,0.48)" strokeWidth="1.2" strokeDasharray="4 4" />
+          <line x1={CX} y1={CY - R} x2={CX} y2={CY + R} stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+          <line x1={CX - R} y1={CY} x2={CX + R} y2={CY} stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
 
           {/* 22-yard pitch */}
-          <rect x={CX - 5} y={CY - 16} width={10} height={32} rx={1.5} fill="#D5C1A1" stroke="#8C7351" strokeOpacity="0.4" strokeWidth="0.7" />
+          <rect x={CX - 5.5} y={CY - 17} width={11} height={34} rx={1.5} fill="#E4CCA6" stroke="#A68B60" strokeOpacity="0.6" strokeWidth="0.7" />
 
-          <text x={CX} y={CY - R - 10} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#6C737C">
+          <text x={CX} y={CY - R - 10} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#43504A">
             Straight
           </text>
-          <text x={CX - R - 8} y={CY + 3} textAnchor="end" fontSize="9.5" fontWeight="600" fill="#6C737C">
+          <text x={CX - R - 8} y={CY + 3} textAnchor="end" fontSize="9.5" fontWeight="600" fill="#43504A">
             Off
           </text>
-          <text x={CX + R + 8} y={CY + 3} textAnchor="start" fontSize="9.5" fontWeight="600" fill="#6C737C">
+          <text x={CX + R + 8} y={CY + 3} textAnchor="start" fontSize="9.5" fontWeight="600" fill="#43504A">
             Leg
           </text>
-          <text x={CX} y={CY + R + 16} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#6C737C">
+          <text x={CX} y={CY + R + 16} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#43504A">
             Behind
           </text>
 
@@ -240,7 +256,15 @@ function WagonWheelSvg({
           {history.map((h, i) => {
             if (latestBall && h.seq === latestBall.seq) return null;
             const p = pt(h.meta.angleDeg, h.meta.dist);
-            const ageOpacity = 0.16 + (i / Math.max(1, history.length)) * 0.34;
+            const ageOpacity = 0.28 + (i / Math.max(1, history.length)) * 0.42;
+            const brightColor =
+              h.meta.label === '6'
+                ? '#FBBF24'
+                : h.meta.label === '4'
+                  ? '#60A5FA'
+                  : h.meta.isWicket
+                    ? '#F87171'
+                    : '#A7F3D0';
             return (
               <g key={h.seq} opacity={ageOpacity}>
                 <line
@@ -248,49 +272,59 @@ function WagonWheelSvg({
                   y1={origin.y}
                   x2={p.x}
                   y2={p.y}
-                  stroke={h.meta.color}
-                  strokeWidth={h.meta.label === '6' || h.meta.label === '4' ? 1.6 : 1}
+                  stroke={brightColor}
+                  strokeWidth={h.meta.label === '6' || h.meta.label === '4' ? 1.8 : 1.1}
                   strokeLinecap="round"
                 />
-                <circle cx={p.x} cy={p.y} r={h.meta.label === '6' ? 2.5 : 1.8} fill={h.meta.color} />
+                <circle cx={p.x} cy={p.y} r={h.meta.label === '6' ? 2.6 : 1.8} fill={brightColor} />
               </g>
             );
           })}
 
           {/* Active delivery */}
-          {latestBall && latestMeta && (
-            <g key={`latest-${latestBall.seq}`}>
-              {!latestMeta.isWicket && (
-                <path
-                  d={arcD}
-                  pathLength={1}
+          {latestBall && latestMeta && (() => {
+            const activeCol =
+              latestMeta.label === '6'
+                ? '#FBBF24'
+                : latestMeta.label === '4'
+                  ? '#60A5FA'
+                  : latestMeta.isWicket
+                    ? '#FB7185'
+                    : '#6EE7B7';
+            return (
+              <g key={`latest-${latestBall.seq}`}>
+                {!latestMeta.isWicket && (
+                  <path
+                    d={arcD}
+                    pathLength={1}
+                    fill="none"
+                    stroke={activeCol}
+                    strokeWidth={latestMeta.label === '6' ? 3.2 : latestMeta.label === '4' ? 2.8 : 2.2}
+                    strokeLinecap="round"
+                    className="animate-draw-shot"
+                  />
+                )}
+                <circle
+                  cx={latestMeta.isWicket ? origin.x : target.x}
+                  cy={latestMeta.isWicket ? origin.y : target.y}
+                  r={latestMeta.label === '6' ? 10 : 7}
                   fill="none"
-                  stroke={latestMeta.color}
-                  strokeWidth={latestMeta.label === '6' ? 3 : latestMeta.label === '4' ? 2.6 : 2}
-                  strokeLinecap="round"
-                  className="animate-draw-shot"
+                  stroke={activeCol}
+                  strokeWidth="1.8"
+                  className="animate-ripple"
                 />
-              )}
-              <circle
-                cx={latestMeta.isWicket ? origin.x : target.x}
-                cy={latestMeta.isWicket ? origin.y : target.y}
-                r={latestMeta.label === '6' ? 10 : 7}
-                fill="none"
-                stroke={latestMeta.color}
-                strokeWidth="1.6"
-                className="animate-ripple"
-              />
-              <circle
-                cx={latestMeta.isWicket ? origin.x : target.x}
-                cy={latestMeta.isWicket ? origin.y : target.y}
-                r={latestMeta.label === '6' ? 5 : 4}
-                fill="#FFFFFF"
-                stroke={latestMeta.color}
-                strokeWidth="2.2"
-                className="animate-marker-reveal"
-              />
-            </g>
-          )}
+                <circle
+                  cx={latestMeta.isWicket ? origin.x : target.x}
+                  cy={latestMeta.isWicket ? origin.y : target.y}
+                  r={latestMeta.label === '6' ? 5 : 4.2}
+                  fill="#FFFFFF"
+                  stroke={activeCol}
+                  strokeWidth="2.4"
+                  className="animate-marker-reveal"
+                />
+              </g>
+            );
+          })()}
         </svg>
       </div>
 
@@ -489,7 +523,7 @@ export function LiveFieldVisualizer({
   );
 
   return (
-    <section aria-label="Shot map" className="py-4 rule-b">
+    <section aria-label="Shot map" className="rounded-xl bg-white border border-[#0F4C35]/12 shadow-sm p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-4">
           <h3 className="text-sm font-semibold text-[#111315]">Shot map</h3>

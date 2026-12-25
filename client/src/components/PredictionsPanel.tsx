@@ -133,7 +133,7 @@ export function PredictionsPanel({
           <button
             type="button"
             onClick={onRequireAuth}
-            className="mt-3 w-full rounded-lg bg-[#111315] py-2 text-xs font-medium text-white hover:bg-[#272B30] transition"
+            className="mt-3 w-full rounded-lg bg-[#0F4C35] py-2 text-xs font-semibold text-white hover:bg-[#0B3B29] transition"
           >
             Sign in to predict
           </button>
@@ -203,8 +203,18 @@ export function PredictionsPanel({
                 }`}
               >
                 <div className="flex items-baseline gap-2.5 min-w-0">
-                  <span className="w-4 shrink-0 text-xs text-[#6C737C] tabular-nums">
-                    {entry.rank}.
+                  <span
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
+                      entry.rank === 1
+                        ? 'bg-[#D97706] text-white'
+                        : entry.rank === 2
+                          ? 'bg-[#475569] text-white'
+                          : entry.rank === 3
+                            ? 'bg-[#9A3412] text-white'
+                            : 'bg-[#E8ECEA] text-[#43504A]'
+                    }`}
+                  >
+                    {entry.rank}
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-[#111315]">

@@ -9,13 +9,13 @@ interface BallFeedProps {
 type FeedFilter = 'all' | 'boundaries' | 'wickets' | 'extras';
 
 function outcomeBadgeClass(ball: BallItem): string {
-  if (ball.isWicket) return 'bg-[#B42318] text-white';
-  if (ball.label === '6') return 'bg-[#A16207] text-white';
-  if (ball.label === '4') return 'bg-[#1D4ED8] text-white';
+  if (ball.isWicket) return 'bg-[#C81E1E] text-white font-semibold';
+  if (ball.label === '6') return 'bg-[#D97706] text-white font-semibold';
+  if (ball.label === '4') return 'bg-[#1D4ED8] text-white font-semibold';
   if (ball.extraType === 'wide' || ball.extraType === 'noball')
-    return 'bg-[#F3E8FF] text-[#6B21A8] border border-[#D8B4FE]';
-  if (ball.totalRuns === 0) return 'bg-[#ECEAE3] text-[#4B5158]';
-  return 'bg-[#E6F0EB] text-[#135D3B] font-semibold';
+    return 'bg-[#F3E8FF] text-[#7E22CE] font-medium border border-[#D8B4FE]';
+  if (ball.totalRuns === 0) return 'bg-[#E8ECEA] text-[#43504A]';
+  return 'bg-[#157347] text-white font-medium';
 }
 
 export function BallFeed({ balls, loading }: BallFeedProps) {
@@ -106,7 +106,7 @@ export function BallFeed({ balls, loading }: BallFeedProps) {
             return (
               <div key={ball.seq}>
                 {showOverDivider && (
-                  <div className="flex items-baseline justify-between bg-[#ECEAE3]/70 px-3 py-1.5 text-xs font-medium text-[#4B5158] mt-3 first:mt-2 rounded-md tabular-nums">
+                  <div className="flex items-baseline justify-between bg-[#E2F2EA] px-3 py-1.5 text-xs font-semibold text-[#0F4C35] mt-3 first:mt-2 rounded-md tabular-nums">
                     <span>
                       Innings {ball.innings} · Over {ball.over} ({ball.battingTeam})
                     </span>
@@ -118,8 +118,14 @@ export function BallFeed({ balls, loading }: BallFeedProps) {
                 )}
 
                 <article
-                  className={`animate-ball-pop flex items-start gap-3.5 px-1 py-3.5 rule-b ${
-                    ball.isWicket ? 'bg-[#FBEAE8]/55 px-2.5' : ''
+                  className={`animate-ball-pop flex items-start gap-3.5 px-3 py-3.5 rule-b ${
+                    ball.isWicket
+                      ? 'bg-[#FDEAEA]/75 border-l-[3px] border-l-[#C81E1E]'
+                      : ball.label === '6'
+                        ? 'bg-[#FEF3DC]/55 border-l-[3px] border-l-[#D97706]'
+                        : ball.label === '4'
+                          ? 'bg-[#E5EDFF]/50 border-l-[3px] border-l-[#1D4ED8]'
+                          : 'bg-white'
                   }`}
                 >
                   <div className="flex w-10 shrink-0 flex-col items-center gap-1 pt-0.5">

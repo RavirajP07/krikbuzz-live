@@ -328,29 +328,29 @@ export default function App() {
   const cycleBalls = balls.filter((b) => b.cycle === activeCycle);
 
   return (
-    <div className="min-h-screen bg-[#F5F4F0] text-[#111315] pb-20 lg:pb-12">
-      {/* Clean editorial masthead */}
-      <header className="sticky top-0 z-30 border-b border-[#111315]/10 bg-[#F5F4F0]/95 backdrop-blur-sm">
+    <div className="min-h-screen bg-[#F2F4F3] text-[#11181C] pb-20 lg:pb-12">
+      {/* Classic Cricket Pavilion Green Masthead */}
+      <header className="sticky top-0 z-30 bg-[#0F4C35] text-white shadow-sm">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
-          <div className="flex items-baseline gap-3 min-w-0">
-            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-[#111315]">
-              Krikbuzz
+          <div className="flex items-center gap-3 min-w-0">
+            <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-white">
+              Krikbuzz <span className="text-[#86EFAC]">Live</span>
             </h1>
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5158]">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-medium text-white/95">
               {wsStatus === 'offline' ? (
-                <WifiOff className="h-3.5 w-3.5 text-[#B42318]" />
+                <WifiOff className="h-3 w-3 text-[#FCA5A5]" />
               ) : (
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    wsStatus === 'live' ? 'bg-[#B42318]' : 'bg-[#A16207]'
+                    wsStatus === 'live' ? 'bg-[#F87171] animate-pulse' : 'bg-[#FCD34D]'
                   }`}
                 />
               )}
-              {wsStatus === 'live' ? `Live · ${viewers} watching` : wsStatus}
+              {wsStatus === 'live' ? `${viewers} watching` : wsStatus}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -362,13 +362,11 @@ export default function App() {
               }}
               aria-label="Toggle sound cues"
               title={soundEnabled ? 'Mute sound cues' : 'Sound cues for 4, 6, wicket'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#4B5158] hover:bg-[#ECEAE3] hover:text-[#111315] transition"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition ${
+                soundEnabled ? 'bg-white/20 text-[#86EFAC]' : 'text-white/80 hover:bg-white/12 hover:text-white'
+              }`}
             >
-              {soundEnabled ? (
-                <Volume2 className="h-4 w-4 text-[#135D3B]" />
-              ) : (
-                <VolumeX className="h-4 w-4" />
-              )}
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
 
             <button
@@ -376,21 +374,19 @@ export default function App() {
               onClick={handleEnablePush}
               aria-label="Wicket push alerts"
               title={pushEnabled ? 'Wicket alerts on' : 'Enable wicket alerts'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#4B5158] hover:bg-[#ECEAE3] hover:text-[#111315] transition"
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition ${
+                pushEnabled ? 'bg-white/20 text-[#86EFAC]' : 'text-white/80 hover:bg-white/12 hover:text-white'
+              }`}
             >
-              {pushEnabled ? (
-                <BellRing className="h-4 w-4 text-[#135D3B]" />
-              ) : (
-                <Bell className="h-4 w-4" />
-              )}
+              {pushEnabled ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
             </button>
 
             {user ? (
-              <div className="flex items-center gap-2 pl-2 border-l border-[#111315]/12">
-                <span className="hidden sm:inline text-xs font-medium text-[#111315] max-w-[110px] truncate">
+              <div className="flex items-center gap-2 pl-2 ml-1 border-l border-white/20">
+                <span className="hidden sm:inline text-xs font-medium text-white max-w-[110px] truncate">
                   {user.name}
                   {user.role === 'admin' && (
-                    <span className="ml-1 text-[#135D3B]">(Admin)</span>
+                    <span className="ml-1 text-[#FCD34D]">(Admin)</span>
                   )}
                 </span>
                 <button
@@ -398,7 +394,7 @@ export default function App() {
                   onClick={handleLogout}
                   aria-label="Sign out"
                   title="Sign out"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#4B5158] hover:bg-[#ECEAE3] hover:text-[#111315]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/80 hover:bg-white/12 hover:text-white"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
@@ -407,7 +403,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAuthOpen(true)}
-                className="rounded-md bg-[#111315] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#272B30] transition"
+                className="ml-1 rounded-md bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0F4C35] hover:bg-[#E2F2EA] transition"
               >
                 Sign in
               </button>
@@ -442,7 +438,7 @@ export default function App() {
             <button
               type="button"
               onClick={loadInitialState}
-              className="mt-4 rounded-md bg-[#111315] px-4 py-2 text-xs font-medium text-white"
+              className="rounded-md bg-[#0F4C35] px-4 py-2 text-xs font-medium text-white"
             >
               Retry
             </button>
