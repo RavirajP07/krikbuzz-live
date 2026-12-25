@@ -159,6 +159,13 @@ html.dark svg line[stroke="rgba(17,19,21,0.08)"],
 html.dark svg line[stroke="rgba(17,19,21,0.16)"] {
   stroke: rgba(238, 242, 240, 0.12);
 }
+html.dark svg rect[fill="#E6EFEA"] {
+  fill: #133526;
+  stroke: rgba(134, 239, 172, 0.22);
+}
+html.dark svg rect[fill="#D5C1A1"] {
+  fill: #9b8361;
+}
 
 @layer base {
   html, body {
