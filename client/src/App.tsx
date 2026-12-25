@@ -4,8 +4,10 @@ import {
   ClipboardList,
   LogOut,
   MessageSquare,
+  Moon,
   Radio,
   Sparkles,
+  Sun,
   Trophy,
   Volume2,
   VolumeX,
@@ -79,8 +81,22 @@ export default function App() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [showPitch, setShowPitch] = useState(true);
+  const [darkMode, setDarkMode] = useState(() =>
+    typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false,
+  );
   const soundEnabledRef = useRef(false);
   soundEnabledRef.current = soundEnabled;
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('krikbuzz_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', darkMode ? '#0B3B29' : '#0F4C35');
+  }, [darkMode]);
 
   const [mainTab, setMainTab] = useState<MainTab>('live');
   const [sideTab, setSideTab] = useState<SideTab>('predict');
@@ -353,6 +369,16 @@ export default function App() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={darkMode ? 'Light mode' : 'Dark mode'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/85 hover:bg-white/12 hover:text-white transition"
+            >
+              {darkMode ? <Sun className="h-4 w-4 text-[#FCD34D]" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 setSoundEnabled((v) => {
                   const next = !v;
@@ -463,16 +489,18 @@ export default function App() {
                 />
               )}
 
-              <LiveFieldVisualizer
-                latestBall={cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1] : null}
-                historyBalls={cycleBalls}
-                battingTeam={scorecard.battingTeam}
-                bowlingTeam={scorecard.bowlingTeam}
-                visible={showPitch}
-                onToggle={() => setShowPitch((v) => !v)}
-              />
+              <div className={mobileTab === 'live' ? 'block space-y-4' : 'hidden lg:block lg:space-y-4'}>
+                <LiveFieldVisualizer
+                  latestBall={cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1] : null}
+                  historyBalls={cycleBalls}
+                  battingTeam={scorecard.battingTeam}
+                  bowlingTeam={scorecard.bowlingTeam}
+                  visible={showPitch}
+                  onToggle={() => setShowPitch((v) => !v)}
+                />
 
-              <ActivePartnershipBar scorecard={scorecard} balls={cycleBalls} />
+                <ActivePartnershipBar scorecard={scorecard} balls={cycleBalls} />
+              </div>
 
               {summaries.length > 0 && <InningsSummaryBanner summaries={summaries} />}
 
