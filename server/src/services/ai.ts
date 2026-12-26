@@ -35,6 +35,7 @@ const GROQ_FALLBACK_MODELS = [
   'llama-3.3-70b-versatile',
 ];
 const unavailableGroqModels = new Set<string>();
+const rateLimitedUntil = new Map<string, number>();
 
 export function getActiveLlmInfo(): { provider: 'gemini' | 'groq' | 'openrouter' | 'fallback'; model: string; configured: boolean } {
   if (config.geminiApiKey) {
@@ -94,6 +95,9 @@ async function callOpenAiCompat(
       console.warn(`[ai] ${model} HTTP ${res.status}: ${errSnippet}`);
       if (res.status === 404 || /model_not_found/i.test(errSnippet)) {
         unavailableGroqModels.add(model);
+      } else if (res.status === 429) {
+        // Cool down rate-limited model for 30s so user-facing Ask/Moderation recover quickly
+        rateLimitedUntil.set(model, Date.now() + 30_000);
       }
       return null;
     }
@@ -152,13 +156,14 @@ async function callGemini(
   }
 
   if (config.groqApiKey) {
+    const now = Date.now();
     const candidates = Array.from(
       new Set([
         ...(cachedWorkingGroqModel ? [cachedWorkingGroqModel] : []),
         config.groqModel,
         ...GROQ_FALLBACK_MODELS,
       ]),
-    ).filter((m) => !unavailableGroqModels.has(m));
+    ).filter((m) => !unavailableGroqModels.has(m) && (rateLimitedUntil.get(m) ?? 0) <= now);
 
     for (const model of candidates) {
       const text = await callOpenAiCompat(
@@ -227,6 +232,13 @@ export async function generateBallCommentary(
   const ballInnings =
     ball.innings === 2 && scorecard.innings2 ? scorecard.innings2 : scorecard.innings1;
   const scoreLine = `${ballInnings.runs}/${ballInnings.wickets}`;
+
+  // Spend LLM quota on high-impact deliveries (wickets, 4s, 6s, end-of-over) so Ask & Moderation always have headroom
+  const isKeyDelivery =
+    ball.isWicket || ball.runsOffBat >= 4 || (ball.isLegal && ball.ballInOver === 6);
+  if (!isKeyDelivery) {
+    return { commentary: buildFallbackCommentary(ball, scoreLine), aiGenerated: false };
+  }
   const ballFacts = {
     over: ball.isLegal ? `${ball.over - 1}.${ball.ballInOver}` : `${ball.over - 1}.x (extra)`,
     battingTeam: ball.battingTeam,
