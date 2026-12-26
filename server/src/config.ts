@@ -24,7 +24,7 @@ export const config = {
   sqlitePath: process.env.SQLITE_PATH?.trim() || path.resolve(process.cwd(), 'data', 'krikbuzz.db'),
   redisUrl: process.env.REDIS_URL?.trim() || '',
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
-  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
   groqApiKey: process.env.GROQ_API_KEY?.trim() || '',
   groqModel: process.env.GROQ_MODEL?.trim() || 'llama-3.1-8b-instant',
   openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() || '',

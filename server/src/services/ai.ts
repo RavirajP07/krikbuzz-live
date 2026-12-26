@@ -27,6 +27,15 @@ interface OpenAiCompatResponse {
   }>;
 }
 
+let cachedWorkingGeminiModel: string | null = null;
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.0-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+];
+const unavailableGeminiModels = new Set<string>();
+
 let cachedWorkingGroqModel: string | null = null;
 // Put ultra-fast non-reasoning llama-3.1-8b-instant first so small commentary/mod prompts
 // never waste tokens inside internal reasoning traces!
@@ -64,7 +73,7 @@ export function getActiveLlmInfo(): {
   if (config.geminiApiKey) {
     return {
       provider: 'gemini',
-      model: config.geminiModel,
+      model: cachedWorkingGeminiModel || config.geminiModel,
       configured: true,
       telemetry: { ...aiTelemetry },
       rateLimitedModels,
@@ -179,49 +188,63 @@ async function callGemini(
   options: { temperature?: number; maxOutputTokens?: number; jsonMode?: boolean; timeoutMs?: number } = {},
 ): Promise<string | null> {
   if (config.geminiApiKey) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
+    const geminiCandidates = Array.from(
+      new Set([
+        ...(cachedWorkingGeminiModel ? [cachedWorkingGeminiModel] : []),
+        ...GEMINI_FALLBACK_MODELS,
+        config.geminiModel,
+      ]),
+    ).filter((m) => !unavailableGeminiModels.has(m));
 
-    try {
-      aiTelemetry.llmAttempts += 1;
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
-      const body: Record<string, unknown> = {
-        system_instruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: {
-          temperature: options.temperature ?? 0.3,
-          maxOutputTokens: options.maxOutputTokens ?? 250,
-          ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
-        },
-      };
+    for (const model of geminiCandidates) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
 
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
+      try {
+        aiTelemetry.llmAttempts += 1;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
+        const body: Record<string, unknown> = {
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: options.temperature ?? 0.3,
+            maxOutputTokens: options.maxOutputTokens ?? 250,
+            ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
+          },
+        };
 
-      if (res.ok) {
-        const data = (await res.json()) as GeminiResponse;
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) {
-          aiTelemetry.llmSuccesses += 1;
-          aiTelemetry.lastSuccessAt = new Date().toISOString();
-          aiTelemetry.lastError = null;
-          return text;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+
+        if (res.ok) {
+          const data = (await res.json()) as GeminiResponse;
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (text) {
+            cachedWorkingGeminiModel = model;
+            aiTelemetry.llmSuccesses += 1;
+            aiTelemetry.lastSuccessAt = new Date().toISOString();
+            aiTelemetry.lastError = null;
+            return text;
+          }
+        } else {
+          const errSnippet = (await res.text().catch(() => '')).slice(0, 180);
+          aiTelemetry.lastError = `${model} HTTP ${res.status}: ${errSnippet}`;
+          console.warn(`[ai] ${model} HTTP ${res.status}: ${errSnippet}`);
+          if (res.status === 404 || /no longer available|not found/i.test(errSnippet)) {
+            unavailableGeminiModels.add(model);
+          }
         }
-      } else {
-        const errSnippet = (await res.text().catch(() => '')).slice(0, 180);
-        aiTelemetry.lastError = `${config.geminiModel} HTTP ${res.status}: ${errSnippet}`;
-        console.warn(`[ai] ${config.geminiModel} HTTP ${res.status}: ${errSnippet}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        aiTelemetry.lastError = `${model}: ${msg}`;
+        console.warn(`[ai] ${model} request error:`, msg);
+      } finally {
+        clearTimeout(timeout);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      aiTelemetry.lastError = `${config.geminiModel}: ${msg}`;
-      console.warn(`[ai] ${config.geminiModel} request error:`, msg);
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
