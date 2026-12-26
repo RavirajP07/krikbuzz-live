@@ -28,30 +28,73 @@ interface OpenAiCompatResponse {
 }
 
 let cachedWorkingGroqModel: string | null = null;
+// Put ultra-fast non-reasoning llama-3.1-8b-instant first so small commentary/mod prompts
+// never waste tokens inside internal reasoning traces!
 const GROQ_FALLBACK_MODELS = [
-  'openai/gpt-oss-20b',
   'llama-3.1-8b-instant',
+  'openai/gpt-oss-20b',
   'openai/gpt-oss-120b',
   'llama-3.3-70b-versatile',
 ];
 const unavailableGroqModels = new Set<string>();
 const rateLimitedUntil = new Map<string, number>();
 
-export function getActiveLlmInfo(): { provider: 'gemini' | 'groq' | 'openrouter' | 'fallback'; model: string; configured: boolean } {
+const aiTelemetry = {
+  llmAttempts: 0,
+  llmSuccesses: 0,
+  llmFallbacks: 0,
+  askCacheHits: 0,
+  moderationBlocks: 0,
+  lastSuccessAt: null as string | null,
+  lastError: null as string | null,
+};
+
+export function getActiveLlmInfo(): {
+  provider: 'gemini' | 'groq' | 'openrouter' | 'fallback';
+  model: string;
+  configured: boolean;
+  telemetry: typeof aiTelemetry;
+  rateLimitedModels: string[];
+} {
+  const now = Date.now();
+  const rateLimitedModels = Array.from(rateLimitedUntil.entries())
+    .filter(([, until]) => until > now)
+    .map(([m]) => m);
+
   if (config.geminiApiKey) {
-    return { provider: 'gemini', model: config.geminiModel, configured: true };
+    return {
+      provider: 'gemini',
+      model: config.geminiModel,
+      configured: true,
+      telemetry: { ...aiTelemetry },
+      rateLimitedModels,
+    };
   }
   if (config.groqApiKey) {
     return {
       provider: 'groq',
       model: cachedWorkingGroqModel || config.groqModel,
       configured: true,
+      telemetry: { ...aiTelemetry },
+      rateLimitedModels,
     };
   }
   if (config.openRouterApiKey) {
-    return { provider: 'openrouter', model: config.openRouterModel, configured: true };
+    return {
+      provider: 'openrouter',
+      model: config.openRouterModel,
+      configured: true,
+      telemetry: { ...aiTelemetry },
+      rateLimitedModels,
+    };
   }
-  return { provider: 'fallback', model: 'grounded-fallback', configured: false };
+  return {
+    provider: 'fallback',
+    model: 'grounded-fallback',
+    configured: false,
+    telemetry: { ...aiTelemetry },
+    rateLimitedModels,
+  };
 }
 
 /**
@@ -68,7 +111,13 @@ async function callOpenAiCompat(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
 
+  const isReasoningModel = /gpt-oss|qwen3/i.test(model);
+  const maxTokens = isReasoningModel
+    ? Math.max(450, options.maxOutputTokens ?? 250)
+    : (options.maxOutputTokens ?? 250);
+
   try {
+    aiTelemetry.llmAttempts += 1;
     const body: Record<string, unknown> = {
       model,
       messages: [
@@ -76,7 +125,8 @@ async function callOpenAiCompat(
         { role: 'user', content: userPrompt },
       ],
       temperature: options.temperature ?? 0.3,
-      max_tokens: options.maxOutputTokens ?? 250,
+      max_tokens: maxTokens,
+      ...(isReasoningModel ? { reasoning_effort: 'low' } : {}),
       ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
     };
 
@@ -91,20 +141,28 @@ async function callOpenAiCompat(
     });
 
     if (!res.ok) {
-      const errSnippet = (await res.text().catch(() => '')).slice(0, 160);
+      const errSnippet = (await res.text().catch(() => '')).slice(0, 180);
+      aiTelemetry.lastError = `${model} HTTP ${res.status}: ${errSnippet}`;
       console.warn(`[ai] ${model} HTTP ${res.status}: ${errSnippet}`);
       if (res.status === 404 || /model_not_found/i.test(errSnippet)) {
         unavailableGroqModels.add(model);
       } else if (res.status === 429) {
-        // Cool down rate-limited model for 30s so user-facing Ask/Moderation recover quickly
         rateLimitedUntil.set(model, Date.now() + 30_000);
       }
       return null;
     }
     const data = (await res.json()) as OpenAiCompatResponse;
-    return data.choices?.[0]?.message?.content?.trim() || null;
+    const text = data.choices?.[0]?.message?.content?.trim() || null;
+    if (text) {
+      aiTelemetry.llmSuccesses += 1;
+      aiTelemetry.lastSuccessAt = new Date().toISOString();
+      aiTelemetry.lastError = null;
+    }
+    return text;
   } catch (err) {
-    console.warn(`[ai] ${model} request error:`, err instanceof Error ? err.message : err);
+    const msg = err instanceof Error ? err.message : String(err);
+    aiTelemetry.lastError = `${model}: ${msg}`;
+    console.warn(`[ai] ${model} request error:`, msg);
     return null;
   } finally {
     clearTimeout(timeout);
@@ -302,6 +360,7 @@ export async function moderateChatMessage(text: string): Promise<ModerationResul
   // Fast deterministic pre-filter catches explicit abuse in <1ms even offline
   for (const rule of SEVERE_ABUSE_PATTERNS) {
     if (rule.re.test(text)) {
+      aiTelemetry.moderationBlocks += 1;
       return { allowed: false, category: rule.category, reason: rule.reason };
     }
   }
@@ -454,6 +513,69 @@ export function answerFromFacts(
   if (scorecard.innings1.legalBalls === 0 && scorecard.innings1.runs === 0) {
     return {
       answer: 'No deliveries have been bowled yet in the current match cycle. Check back in a few seconds!',
+      grounded: true,
+    };
+  }
+
+  // Player-specific batter/bowler lookup (e.g. "How many runs did Rohan Gill score?")
+  const matchedBatter = allBatters.find((b) => {
+    const full = b.name.toLowerCase();
+    const parts = full.split(' ');
+    const last = parts[parts.length - 1];
+    return q.includes(full) || (last.length >= 4 && new RegExp(`\\b${last}\\b`).test(q));
+  });
+  if (matchedBatter && !/\b(bowler|wicket|economy|overs bowled|conceded)\b/.test(q)) {
+    const statusText = matchedBatter.out
+      ? matchedBatter.dismissal || 'out'
+      : 'not out';
+    return {
+      answer: `${matchedBatter.name} (${matchedBatter.team}): ${matchedBatter.runs} run${matchedBatter.runs === 1 ? '' : 's'} off ${matchedBatter.balls} ball${matchedBatter.balls === 1 ? '' : 's'} (${matchedBatter.fours} four${matchedBatter.fours === 1 ? '' : 's'}, ${matchedBatter.sixes} six${matchedBatter.sixes === 1 ? '' : 'es'}, SR ${matchedBatter.strikeRate}, ${statusText}).`,
+      grounded: true,
+    };
+  }
+
+  const matchedBowler = allBowlers.find((bw) => {
+    const full = bw.name.toLowerCase();
+    const parts = full.split(' ');
+    const last = parts[parts.length - 1];
+    return q.includes(full) || (last.length >= 4 && new RegExp(`\\b${last}\\b`).test(q));
+  });
+  if (matchedBowler) {
+    return {
+      answer: `${matchedBowler.name} (${matchedBowler.team}) bowling figures: ${matchedBowler.wickets}/${matchedBowler.runs} in ${matchedBowler.overs} overs (economy ${matchedBowler.economy}, ${matchedBowler.wides}w, ${matchedBowler.noballs}nb).`,
+      grounded: true,
+    };
+  }
+
+  // Highest-scoring / biggest over lookup
+  if (/\b(biggest over|most expensive over|highest over|best over|worst over)\b/.test(q)) {
+    const activeInn = scorecard.currentInnings === 2 && scorecard.innings2 ? scorecard.innings2 : scorecard.innings1;
+    const best = [...activeInn.overSummaries].sort((a, b) => b.runs - a.runs)[0];
+    if (best) {
+      return {
+        answer: `The biggest over in innings ${activeInn.innings} (${activeInn.battingTeam}) is over ${best.over} with ${best.runs} run${best.runs === 1 ? '' : 's'} and ${best.wickets} wicket${best.wickets === 1 ? '' : 's'} (${best.balls.join(' ')}).`,
+        grounded: true,
+      };
+    }
+  }
+
+  // Active partnership lookup
+  if (/\b(partnership|stand)\b/.test(q)) {
+    const innBalls = recentBalls
+      .filter((b) => b.innings === scorecard.currentInnings)
+      .sort((a, b) => a.seq - b.seq);
+    let startIdx = 0;
+    for (let i = innBalls.length - 1; i >= 0; i--) {
+      if (innBalls[i].isWicket) {
+        startIdx = i + 1;
+        break;
+      }
+    }
+    const pBalls = innBalls.slice(startIdx);
+    const pRuns = pBalls.reduce((s, b) => s + b.totalRuns, 0);
+    const pLegal = pBalls.filter((b) => b.isLegal).length;
+    return {
+      answer: `The current partnership for ${scorecard.battingTeam} is ${pRuns} run${pRuns === 1 ? '' : 's'} from ${pLegal} legal ball${pLegal === 1 ? '' : 's'}${scorecard.striker && scorecard.nonStriker ? ` (${scorecard.striker.name} & ${scorecard.nonStriker.name})` : ''}.`,
       grounded: true,
     };
   }
@@ -625,6 +747,7 @@ export async function askTheMatch(
   const cacheKey = `${scorecard.matchId}:${scorecard.lastSeq}:${normalizeQuestion(question)}`;
   const hit = askCache.get(cacheKey);
   if (hit) {
+    aiTelemetry.askCacheHits += 1;
     return { ...hit, cached: true };
   }
 
@@ -668,6 +791,7 @@ export async function askTheMatch(
   }
 
   // Deterministic exact-stats fallback guarantees zero hallucinations
+  aiTelemetry.llmFallbacks += 1;
   const fallback = answerFromFacts(question, scorecard, recentBalls);
   return remember({
     answer: fallback.answer,

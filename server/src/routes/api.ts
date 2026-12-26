@@ -98,6 +98,14 @@ export function createApiRouter(deps: {
     });
   });
 
+  // Public AI telemetry endpoint (zero secrets exposed)
+  router.get('/ai/status', (_req, res) => {
+    res.json({
+      ...getActiveLlmInfo(),
+      askCache: getAskCacheStats(),
+    });
+  });
+
   // Optional real-world live matches feed (when CRICKET_API_KEY is configured)
   router.get('/live-matches', async (_req, res) => {
     const result = await fetchExternalLiveMatches();

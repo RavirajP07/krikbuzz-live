@@ -177,3 +177,24 @@ test('askTheMatch caches normalized questions per ball seq and refreshes on next
   assert.equal(third.cached, false);
   assert.match(third.answer, /10 runs off 2 balls/);
 });
+
+test('answerFromFacts handles player-specific, bowler-specific, biggest over, and partnership queries', () => {
+  const match = buildDemoMatch();
+  const b1 = generateNextBall(match, [], 1, { runsOffBat: 6 })!.ball;
+  const b2 = generateNextBall(match, [b1], 2, { runsOffBat: 4 })!.ball;
+  const balls = [b1, b2];
+  const sc = computeMatchScorecard(match, balls);
+
+  const playerAns = answerFromFacts('How many runs did Aarav Sharma score?', sc, balls);
+  assert.match(playerAns.answer, /Aarav Sharma/);
+  assert.match(playerAns.answer, /10 runs off 2 balls/);
+
+  const bowlerAns = answerFromFacts(`What are ${b1.bowler}'s bowling figures?`, sc, balls);
+  assert.match(bowlerAns.answer, /0\/10/);
+
+  const overAns = answerFromFacts('Which is the biggest over?', sc, balls);
+  assert.match(overAns.answer, /over 1 with 10 runs/i);
+
+  const partAns = answerFromFacts('What is the current partnership?', sc, balls);
+  assert.match(partAns.answer, /10 runs from 2 legal balls/i);
+});

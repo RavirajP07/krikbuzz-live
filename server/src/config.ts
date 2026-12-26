@@ -26,7 +26,7 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
   groqApiKey: process.env.GROQ_API_KEY?.trim() || '',
-  groqModel: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b',
+  groqModel: process.env.GROQ_MODEL?.trim() || 'llama-3.1-8b-instant',
   openRouterApiKey: process.env.OPENROUTER_API_KEY?.trim() || '',
   openRouterModel: process.env.OPENROUTER_MODEL?.trim() || 'meta-llama/llama-3.3-70b-instruct:free',
   cricketApiKey: process.env.CRICKET_API_KEY?.trim() || '',
