@@ -183,6 +183,7 @@ async function callGemini(
     const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
 
     try {
+      aiTelemetry.llmAttempts += 1;
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
       const body: Record<string, unknown> = {
         system_instruction: { parts: [{ text: systemInstruction }] },
@@ -204,10 +205,21 @@ async function callGemini(
       if (res.ok) {
         const data = (await res.json()) as GeminiResponse;
         const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) return text;
+        if (text) {
+          aiTelemetry.llmSuccesses += 1;
+          aiTelemetry.lastSuccessAt = new Date().toISOString();
+          aiTelemetry.lastError = null;
+          return text;
+        }
+      } else {
+        const errSnippet = (await res.text().catch(() => '')).slice(0, 180);
+        aiTelemetry.lastError = `${config.geminiModel} HTTP ${res.status}: ${errSnippet}`;
+        console.warn(`[ai] ${config.geminiModel} HTTP ${res.status}: ${errSnippet}`);
       }
-    } catch {
-      // Fall through to next provider
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      aiTelemetry.lastError = `${config.geminiModel}: ${msg}`;
+      console.warn(`[ai] ${config.geminiModel} request error:`, msg);
     } finally {
       clearTimeout(timeout);
     }
