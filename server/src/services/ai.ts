@@ -19,51 +19,142 @@ interface GeminiResponse {
   }>;
 }
 
+interface OpenAiCompatResponse {
+  choices?: Array<{
+    message?: {
+      content?: string;
+    };
+  }>;
+}
+
+export function getActiveLlmInfo(): { provider: 'gemini' | 'groq' | 'openrouter' | 'fallback'; model: string; configured: boolean } {
+  if (config.geminiApiKey) {
+    return { provider: 'gemini', model: config.geminiModel, configured: true };
+  }
+  if (config.groqApiKey) {
+    return { provider: 'groq', model: config.groqModel, configured: true };
+  }
+  if (config.openRouterApiKey) {
+    return { provider: 'openrouter', model: config.openRouterModel, configured: true };
+  }
+  return { provider: 'fallback', model: 'grounded-fallback', configured: false };
+}
+
 /**
- * Calls Google Gemini REST API with strict timeout. Returns null if key is unset,
- * rate-limited, or unreachable so callers cleanly fall back without crashing.
+ * Calls an OpenAI-compatible chat completions endpoint (Groq / OpenRouter) with timeout.
+ */
+async function callOpenAiCompat(
+  url: string,
+  apiKey: string,
+  model: string,
+  systemInstruction: string,
+  userPrompt: string,
+  options: { temperature?: number; maxOutputTokens?: number; jsonMode?: boolean; timeoutMs?: number },
+): Promise<string | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
+
+  try {
+    const body: Record<string, unknown> = {
+      model,
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: options.temperature ?? 0.3,
+      max_tokens: options.maxOutputTokens ?? 250,
+      ...(options.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    };
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) return null;
+    const data = (await res.json()) as OpenAiCompatResponse;
+    return data.choices?.[0]?.message?.content?.trim() || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Unified multi-provider LLM caller: tries Gemini -> Groq -> OpenRouter in order
+ * and returns null if none are configured or reachable so grounded fallbacks run seamlessly.
  */
 async function callGemini(
   systemInstruction: string,
   userPrompt: string,
   options: { temperature?: number; maxOutputTokens?: number; jsonMode?: boolean; timeoutMs?: number } = {},
 ): Promise<string | null> {
-  if (!config.geminiApiKey) return null;
+  if (config.geminiApiKey) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 6000);
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
+      const body: Record<string, unknown> = {
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: {
+          temperature: options.temperature ?? 0.3,
+          maxOutputTokens: options.maxOutputTokens ?? 250,
+          ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
+        },
+      };
 
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
-    const body: Record<string, unknown> = {
-      system_instruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature: options.temperature ?? 0.3,
-        maxOutputTokens: options.maxOutputTokens ?? 250,
-        ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
-      },
-    };
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      return null;
+      if (res.ok) {
+        const data = (await res.json()) as GeminiResponse;
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (text) return text;
+      }
+    } catch {
+      // Fall through to next provider
+    } finally {
+      clearTimeout(timeout);
     }
-
-    const data = (await res.json()) as GeminiResponse;
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return text || null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
   }
+
+  if (config.groqApiKey) {
+    const text = await callOpenAiCompat(
+      'https://api.groq.com/openai/v1/chat/completions',
+      config.groqApiKey,
+      config.groqModel,
+      systemInstruction,
+      userPrompt,
+      options,
+    );
+    if (text) return text;
+  }
+
+  if (config.openRouterApiKey) {
+    const text = await callOpenAiCompat(
+      'https://openrouter.ai/api/v1/chat/completions',
+      config.openRouterApiKey,
+      config.openRouterModel,
+      systemInstruction,
+      userPrompt,
+      options,
+    );
+    if (text) return text;
+  }
+
+  return null;
 }
 
 // ---------- M6(a): Non-blocking ball commentary ----------

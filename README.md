@@ -67,7 +67,7 @@ Additional supporting endpoints: `GET /api/matches/:id`, `GET /api/matches/:id/s
 ### Prerequisites
 - Node.js `>= 22` (Node 24 recommended — uses built-in `node:sqlite` when `DATABASE_URL` is unset)
 - Optional: Docker Desktop (for G1 Postgres + Redis + 2-instance Nginx demo)
-- Optional: Google Gemini API key from [AI Studio](https://aistudio.google.com/apikey) (grounded deterministic fallbacks keep every feature working even without a key)
+- Optional: Free LLM API key from [Google AI Studio (Gemini)](https://aistudio.google.com/apikey), [Groq](https://console.groq.com/keys), or [OpenRouter](https://openrouter.ai/keys) — auto-detected in that order, with grounded deterministic fallbacks if none are set.
 
 ### 1. Configure Environment
 ```bash
@@ -133,7 +133,7 @@ Serving React PWA + Express API + native WebSocket `/ws` from **one origin** eli
 
 This project was built with assistance from AI coding tools (Antigravity / Gemini) for architecture scaffolding, TypeScript boilerplate, unit/contract test authoring, and documentation drafting. Every module—especially the cricket scorecard reducer, buffered WebSocket replay algorithm, RBAC enforcement, prediction locking/scoring, rate limiter, and grounded AI verification pipeline—was reviewed, tested against automated unit and 50-client load tests, and is fully understood for the live walkthrough.
 
-At runtime, **Google Gemini (`gemini-2.5-flash`)** powers:
+At runtime, **Gemini 2.5 Flash / Groq (Llama 3.3) / OpenRouter** (auto-selected from env, falling back deterministically if unset) power:
 1. Non-blocking one-line commentary per delivery (grounded strictly in ball JSON)
 2. Nuanced chat moderation supplementing fast rule-based abuse filtering (`HTTP 422`)
 3. "Ask the match" Q&A with pre-LLM scope guard + post-LLM numeric verification

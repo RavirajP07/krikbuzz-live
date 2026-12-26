@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { createDatabase } from './db/index.js';
 import { seedDatabase } from './db/seed.js';
 import { createApiRouter } from './routes/api.js';
+import { getActiveLlmInfo } from './services/ai.js';
 import { createEventBus } from './services/bus.js';
 import { LiveMatchService } from './services/matchEngine.js';
 import { PushNotificationService } from './services/push.js';
@@ -102,8 +103,9 @@ async function bootstrap() {
   }
 
   server.listen(config.port, '0.0.0.0', () => {
+    const llm = getActiveLlmInfo();
     console.log(
-      `[krikbuzz-live] Listening on http://0.0.0.0:${config.port} (ws: /ws?matchId=demo&since=0, db: ${db.kind}, bus: ${bus.kind}, ai: ${config.geminiApiKey ? config.geminiModel : 'grounded-fallback'})`,
+      `[krikbuzz-live] Listening on http://0.0.0.0:${config.port} (ws: /ws?matchId=demo&since=0, db: ${db.kind}, bus: ${bus.kind}, ai: ${llm.provider}:${llm.model})`,
     );
   });
 
