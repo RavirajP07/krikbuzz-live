@@ -27,12 +27,25 @@ interface OpenAiCompatResponse {
   }>;
 }
 
+let cachedWorkingGroqModel: string | null = null;
+const GROQ_FALLBACK_MODELS = [
+  'openai/gpt-oss-20b',
+  'llama-3.1-8b-instant',
+  'openai/gpt-oss-120b',
+  'llama-3.3-70b-versatile',
+];
+const unavailableGroqModels = new Set<string>();
+
 export function getActiveLlmInfo(): { provider: 'gemini' | 'groq' | 'openrouter' | 'fallback'; model: string; configured: boolean } {
   if (config.geminiApiKey) {
     return { provider: 'gemini', model: config.geminiModel, configured: true };
   }
   if (config.groqApiKey) {
-    return { provider: 'groq', model: config.groqModel, configured: true };
+    return {
+      provider: 'groq',
+      model: cachedWorkingGroqModel || config.groqModel,
+      configured: true,
+    };
   }
   if (config.openRouterApiKey) {
     return { provider: 'openrouter', model: config.openRouterModel, configured: true };
@@ -79,6 +92,9 @@ async function callOpenAiCompat(
     if (!res.ok) {
       const errSnippet = (await res.text().catch(() => '')).slice(0, 160);
       console.warn(`[ai] ${model} HTTP ${res.status}: ${errSnippet}`);
+      if (res.status === 404 || /model_not_found/i.test(errSnippet)) {
+        unavailableGroqModels.add(model);
+      }
       return null;
     }
     const data = (await res.json()) as OpenAiCompatResponse;
@@ -136,15 +152,28 @@ async function callGemini(
   }
 
   if (config.groqApiKey) {
-    const text = await callOpenAiCompat(
-      'https://api.groq.com/openai/v1/chat/completions',
-      config.groqApiKey,
-      config.groqModel,
-      systemInstruction,
-      userPrompt,
-      options,
-    );
-    if (text) return text;
+    const candidates = Array.from(
+      new Set([
+        ...(cachedWorkingGroqModel ? [cachedWorkingGroqModel] : []),
+        config.groqModel,
+        ...GROQ_FALLBACK_MODELS,
+      ]),
+    ).filter((m) => !unavailableGroqModels.has(m));
+
+    for (const model of candidates) {
+      const text = await callOpenAiCompat(
+        'https://api.groq.com/openai/v1/chat/completions',
+        config.groqApiKey,
+        model,
+        systemInstruction,
+        userPrompt,
+        options,
+      );
+      if (text) {
+        cachedWorkingGroqModel = model;
+        return text;
+      }
+    }
   }
 
   if (config.openRouterApiKey) {
