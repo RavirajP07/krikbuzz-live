@@ -76,10 +76,15 @@ async function callOpenAiCompat(
       signal: controller.signal,
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const errSnippet = (await res.text().catch(() => '')).slice(0, 160);
+      console.warn(`[ai] ${model} HTTP ${res.status}: ${errSnippet}`);
+      return null;
+    }
     const data = (await res.json()) as OpenAiCompatResponse;
     return data.choices?.[0]?.message?.content?.trim() || null;
-  } catch {
+  } catch (err) {
+    console.warn(`[ai] ${model} request error:`, err instanceof Error ? err.message : err);
     return null;
   } finally {
     clearTimeout(timeout);

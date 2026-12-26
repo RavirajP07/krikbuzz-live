@@ -166,14 +166,16 @@ export class LiveMatchService {
     const allCycleBalls = [...cycleBalls, ball];
     const scorecard = computeMatchScorecard(match, allCycleBalls);
 
-    // Update match status if changed
-    if (scorecard.status !== match.status) {
-      await this.db.updateMatchState(match.id, scorecard.status, match.currentCycle);
-    }
-
-    // 2. Fan out ball + scorecard IMMEDIATELY (<50ms) — never wait on LLM!
+    // 2. Fan out ball + scorecard IMMEDIATELY — never wait on status write or LLM!
     await this.bus.publish(match.id, { ...ball, type: 'ball' });
     await this.bus.publish(match.id, { type: 'scorecard', matchId: match.id, scorecard });
+
+    // Update match status asynchronously if changed
+    if (scorecard.status !== match.status) {
+      this.db.updateMatchState(match.id, scorecard.status, match.currentCycle).catch((err) =>
+        console.error('[match] status update failed:', err),
+      );
+    }
 
     if (matchCompleted) {
       this.resetPendingAt.set(match.id, Date.now());
