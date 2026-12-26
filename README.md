@@ -7,6 +7,8 @@
 ![License](https://img.shields.io/badge/India_AI_Open-Full_Stack_Build-F59E0B)
 
 > Real-time, mobile-first AI cricket match centre built for the **India AI Open** (Full Stack Developer · Build).
+>
+> **Live Demo:** https://krikbuzz-live-r11l.onrender.com
 
 Sub-second WebSocket score fan-out (**~7 ms** max across 50 concurrent clients locally), race-free reconnect replay by sequence number, over-by-over predictions with live leaderboard, AI-moderated fan chat, non-blocking Gemini commentary, zero-hallucination **"Ask the match"** Q&A, AI innings summaries, offline PWA scorecard, Web Push wicket alerts, and Voice Ask.
 
@@ -113,10 +115,11 @@ npm run test:contract
 node scripts/contract-test.mjs https://your-live-url.onrender.com
 ```
 
-Latest local benchmark (`node scripts/contract-test.mjs`):
-- Unit tests: **7/7 passing**
-- 50-client WebSocket fan-out: **50/50 received** | avg **6.3 ms** | max **7.2 ms** (< 1000 ms SLA)
-- Reconnect replay (`since=3`): **4 missed balls** delivered in strict ascending order `[4, 5, 6, 7]`
+Latest production benchmark (`node scripts/contract-test.mjs https://krikbuzz-live-r11l.onrender.com`):
+- Unit tests: **9/9 passing**
+- 50-client live WebSocket fan-out (public internet, Render free tier): **50/50 received** | avg **310.8 ms** | max **342.6 ms** (< 1000 ms SLA)
+- Local 50-client WS fan-out: **50/50 received** | avg **3.6 ms** | max **4.2 ms**
+- Reconnect replay (`since=14`): **6 missed balls** delivered in strict ascending order `[15, 16, 17, 18, 19, 20]`
 
 ---
 
